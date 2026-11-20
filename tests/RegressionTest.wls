@@ -508,6 +508,28 @@ Check1["benchmark checker refuses a truncated value", Module[{Dir = CreateDirect
     StringContainsQ[Out["StandardOutput"], RegularExpression["MBEVAL_RESULT.*pass \"?True"]]];
   Lo1 < 0 && Run1[Full, "full"] && ! Run1[Trunc, "truncated"]]];
 
+(* the review of f57501b *)
+(* R7.11 the binomial integral Gamma[-z] Gamma[a + z] X^z with a positive half-integer a is Gamma(a) (1 + X)^(-a): the
+   one-fold class refused the half-integer offset, and the general summation took more than 90 s for (1 + x)^(-1/2 - ep) *)
+If[MethodQ["SymbolicSum"],
+  Check1["binomial integral with a half-integer offset", With[{T = AbsoluteTiming[MBEvaluate[Gamma[-z] Gamma[1/2 + ep + z] x^z/
+      Gamma[1/2 + ep], {ep, 1}, Method -> "SymbolicSum", Complex -> True, ParameterAssumptions -> 0 < x < 1]]},
+    T[[1]] < 30 && Simplify[T[[2]] - Normal[Series[(1 + x)^(-1/2 - ep), {ep, 0, 1}]]] === 0]];
+  Check1["binomial integral through ep^2", With[{R = MBEvaluate[Gamma[-z] Gamma[3/2 - 2 ep + z] x^z, {ep, 2},
+      Method -> "SymbolicSum", Complex -> True, ParameterAssumptions -> 0 < x < 1]},
+    Simplify[R - FunctionExpand[Normal[Series[Gamma[3/2 - 2 ep] (1 + x)^(-3/2 + 2 ep), {ep, 0, 2}]]]] === 0]];
+  Check1["binomial class: one Gamma with a positive half-integer", With[{Q = MBAnalytica`OneFoldHyp`Private`BinomialQ},
+    Q[Gamma[-z] Gamma[1/2 + ep + z]^2 x^z, ep] === $Failed && Q[Gamma[-z] Gamma[-1/2 + ep + z] x^z, ep] === $Failed &&
+      Q[Gamma[-z] Gamma[1/3 + ep + z] x^z, ep] === $Failed && AssociationQ[Q[Gamma[-z] Gamma[1/2 + ep + z] x^z, ep]]]]];
+(* R7.6 a parameter of a package's private context is a kinematic variable like any other: the output class took it for a
+   leftover of a method, and every method refused Gamma[-z] Gamma[1 + z] p^z instead of 1/(1 + p) *)
+Module[{P1 = Symbol["RegressionUser`Private`x"]},
+  Scan[Function[M, If[MethodQ[M], Check1["a parameter of a private context with " <> M,
+      Simplify[MBEvaluate[Gamma[-z] Gamma[1 + z] P1^z, {ep, 0}, Method -> M, Complex -> True] - 1/(1 + P1)] === 0]]],
+    {"SymbolicSum", "ExpandInt", "Subtraction"}];
+  If[MethodQ["SymbolicSum"], Check1["a parameter of a private context in the general summation",
+    Simplify[MBEvaluate[Gamma[-z]^2 Gamma[1 + z]^2 P1^z, {ep, 0}, Method -> "SymbolicSum", Complex -> True] - Log[P1]/(P1 - 1)] === 0]]];
+
 (* 3. and 6. need the integration engine *)
 If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
   MBAnalytica`Private`WithoutUserValues[MBAnalytica`Private`LoadSymbolicInt[]];
@@ -675,7 +697,7 @@ If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
     A = MBAnalytica`SymbolicInt`Private`mbtCodeStateOf[Dir];
     With[{St = OpenAppend[FileNameJoin[{Dir, "mbeBarnesPreReduce.m"}]]}, WriteString[St, "\n(* a fix *)\n"]; Close[St]];
     B = MBAnalytica`SymbolicInt`Private`mbtCodeStateOf[Dir];
-    MBAnalytica`SymbolicInt`Private`$mbtCacheVersion === 6 && A =!= B &&
+    MBAnalytica`SymbolicInt`Private`$mbtCacheVersion === 7 && A =!= B &&
       MBAnalytica`SymbolicInt`Private`mbtFingerprintOf[A] =!= MBAnalytica`SymbolicInt`Private`mbtFingerprintOf[B] &&
       MBAnalytica`SymbolicInt`Private`mbtNativeFingerprint[] ===
         MBAnalytica`SymbolicInt`Private`mbtFingerprintOf[MBAnalytica`SymbolicInt`Private`mbtCodeState[]]]];
@@ -769,7 +791,163 @@ If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
      digit (0.48960288...) *)
   Check1["native integrator: no wrong three-dimensional cube", With[{R = Block[{Global`$ivfChartThreads = 1, Global`$ivfChartPerChart = 1},
       Global`ivfExactCube[1/(1 + x + y^2 + z^2), {x, y, z}, 30, "OrderHint" -> {x, y, z}]]},
-    R === $Failed || Abs[N[R, 20] - 48960293731869148046/10^20] < 10^-15]]];
+    R === $Failed || Abs[N[R, 20] - 48960293731869148046/10^20] < 10^-15]];
+  (* the review of f57501b *)
+  (* R7.1A the side of a pole of the one-fold closer is read at eps = 0: the fixed probe eps = -1/100 lay beyond the
+     crossing at eps = -199/28000 on the contour Re z = -221/280, and the residue Gamma[3/2] was subtracted *)
+  If[MethodQ["Subtraction"],
+    Check1["one-fold closer: the poles at eps = 0", Simplify[MBEvaluate[Gamma[-z] Gamma[3/2 + 100 ep + z], {ep, 0},
+        Method -> "Subtraction", BarnesReduce -> False, Complex -> True] - Sqrt[Pi/2]/4] === 0 &&
+      Simplify[MBEvaluate[Gamma[-z] Gamma[2 + 100 ep + z], {ep, 0}, Method -> "Subtraction", BarnesReduce -> False,
+        Complex -> True] - 1/4] === 0]];
+  (* R7.1B the probe of a faithful cube on the safe side of every crossing: a real part that starts on an integer was
+     skipped, and Gamma[2 + 100 eps + z] on Re z = -1 got the probe -1/40 beyond its crossing at -1/100 (5/4, not 1/4) *)
+  Check1["faithful cubes: a safe probe at an integer start", AllTrue[{{Gamma[-z] Gamma[2 + 100 ep + z], {z -> -1}, 1/4},
+      {Gamma[-z] Gamma[3/2 + 100 ep + z], {z -> -1/2}, Sqrt[Pi/2]/4}}, Function[C1, Module[{En, R, V},
+      En = Global`fcuSafeEps[C1[[1]], {z}, C1[[2]], ep];
+      R = Global`fcuInvertV2[C1[[1]], {z}, C1[[2]], ep, {z}, ep -> En, {}];
+      V = If[AssociationQ[R] && ! TrueQ[R["Failed"]], If[R["Vars"] === {}, (R["Prefactor"] R["Cube"]) /. ep -> 0,
+        Integrate[(R["Prefactor"] R["Cube"]) /. ep -> 0, Sequence @@ ({#, 0, 1} & /@ R["Vars"])]], $Failed];
+      -1/100 < En < 0 && V =!= $Failed && Simplify[V - C1[[3]]] === 0]]]];
+  (* R7.3 an Abs goes only where its sign is proved on the cube: eight random points in (0.05, 0.95) took x - 1/100 for
+     positive, and Euler2MPL returned 49/100 with AllSucceeded instead of 4901/10000 *)
+  Check1["Abs kept unless its sign is proved", Module[{X1 = Global`absTestX, Y1 = Global`absTestY, R},
+    R = MBAnalytica`SymbolicInt`Euler2MPL[<|"EulerIntegrands" -> {{Abs[X1 - 1/100], {X1}}}|>, "Verbose" -> False];
+    AssociationQ[R] && (! TrueQ[R["AllSucceeded"]] || R["MPLResult"] === 4901/10000) &&
+      MBAnalytica`SymbolicInt`Private`mbeCleanAbs[Abs[X1 - 1/100], {X1}] === Abs[X1 - 1/100] &&
+      MBAnalytica`SymbolicInt`Private`mbeCleanAbs[Abs[X1 - 2], {X1}] === 2 - X1 &&
+      MBAnalytica`SymbolicInt`Private`mbeCleanAbs[Abs[(X1 - 1/2)^2 Y1], {X1, Y1}] === (X1 - 1/2)^2 Y1]];
+  (* R7.4 the native integrator gets exact integer exponents only: x^(2 Pi) passed the eligibility filter, the native
+     parser read the 2 of 2*hfPI, and IntVolIntegrate served the certified value 1/3 instead of 1/(1 + 2 Pi) *)
+  Check1["no native integration of an irrational exponent", Module[{X1 = Global`ivfTestX, R},
+    R = Block[{Global`$ivfSeconds = 5}, Global`IntVolIntegrate[X1^(2 Pi), {X1}]];
+    ! Global`ivfEligibleCubeQ[X1^(2 Pi), {X1}] && Global`ivfEligibleCubeQ[Sqrt[X1]/(1 + X1), {X1}] &&
+      Global`ivfExactCube[X1^(2 Pi), {X1}, 5] === $Failed && AssociationQ[R] &&
+      (R["Result"] === $Failed || Simplify[R["Result"] - 1/(1 + 2 Pi)] === 0)]];
+  (* R7.4 and R7.9 the native requests: an exponent is read whole, and the bounds [-Infinity, b] have the Jacobian +1 *)
+  Check1["native exponents and negative infinite bounds", Module[{Run1, Int1},
+    Run1[Req_] := Quiet[ImportString[RunProcess[{Global`$MBStandardHyperFLINTGuardedBinary, "eval-json"}, "StandardOutput",
+      ExportString[Req, "RawJSON", "Compact" -> True], ProcessEnvironment -> <|"OMP_NUM_THREADS" -> "1"|>], "RawJSON"]];
+    Int1[Expr_, From_, To_] := Lookup[Run1[<|"op" -> "hyperflint", "expr" -> Expr, "vars" -> {"x"}, "vars_int" -> {"x"},
+      "vars_int_from" -> {From}, "vars_int_to" -> {To}, "check_divergences" -> True, "algebraic_letters" -> True,
+      "canonical_emission" -> True, "mzv_data_path" -> Global`$MBStandardHyperFLINTData|>], "result", $Failed];
+    KeyExistsQ[Run1[<|"op" -> "parse_expr", "expr" -> "x^(2*t+1)", "vars" -> {"x", "t"}|>], "error"] &&
+      KeyExistsQ[Run1[<|"op" -> "parse_expr", "expr" -> "x^(2*hfPI)", "vars" -> {"x", "hfPI"}|>], "error"] &&
+      Lookup[Run1[<|"op" -> "parse_expr", "expr" -> "x^2^3", "vars" -> {"x"}|>], "canonical", None] === "x^8" &&
+      Int1["1/(1-x)^2", "-Infinity", "0"] === {<|"coef" -> "1", "key" -> {}|>} &&
+      Int1["1/(1-x)^2", "0", "-Infinity"] === {<|"coef" -> "(-1)", "key" -> {}|>} &&
+      Int1["1/(2-x)^2", "-Infinity", "1"] === {<|"coef" -> "1", "key" -> {}|>}]];
+  (* R7.5 the reflected half of a last fold integrates the untouched source: the expression of the first fibration carried
+     its placeholders, which the reset registry gave to the new radicals, and Sqrt[u]/(1 + x^2 + u) returned LASTFOLD_DONE
+     with 0.204 + 0.305 I at u = 1/3 instead of 0.357 *)
+  Check1["last folds: the reflected half of the source", Block[{$ContextPath = Prepend[$ContextPath, "PolyLogTools`"]},
+    MBAnalytica`Private`WithoutSymbolicSumRules[Module[{D1 = CreateDirectory[], U = Global`psParameter1, X1 = Global`reflectionX,
+        S1, Got, Num},
+      S1 = Sqrt[U]/(1 + X1^2 + U);
+      Export[FileNameJoin[{D1, "requests.json"}], <|"jobs" -> {<|"id" -> "reflection", "request" -> <|"expr" -> ToString[S1, InputForm],
+        "vars_int" -> {"reflectionX"}|>, "orders" -> {{"reflectionX"}}|>}|>, "RawJSON"];
+      Got = Internal`InheritedBlock[{MBExactLastFold`mbeLastFoldStage1},
+        Clear[MBExactLastFold`mbeLastFoldStage1];
+        With[{Source = S1}, MBExactLastFold`mbeLastFoldStage1[___] := <|"Status" -> "ok", "S" -> Source, "File" -> "identity",
+          "Hash" -> "identity", "RequestHash" -> "identity", "Terms" -> 1|>];
+        MBExactLastFold`mbeExactLastFold[D1, "reflection", "Write" -> False, "SplitAtHalf" -> True, "Log" -> (Null &)]];
+      Num = If[AssociationQ[Got] && KeyExistsQ[Got, "Value"], MBExactLastFold`Private`makeGnum[1/3][Got["Value"]], $Failed];
+      AssociationQ[Got] && Got["Status"] === "LASTFOLD_DONE" && NumericQ[Num] &&
+        Abs[Num - N[Sqrt[U/(1 + U)] ArcTan[1/Sqrt[1 + U]] /. U -> 1/3, 40]] < 10^-25 &&
+        MBExactLastFold`mbeLastFoldFibrate[Global`lfSq1 X1, X1, 1/2] === <|"Status" -> "FIB_STALE_PLACEHOLDER"|>]]]];
+  (* R7.10 the lower bound of a positive denominator comes from the Bernstein terms with coefficients positive on the whole
+     domain: 1/(x + (u - 1/2)^2) was certified on 0 < u < 1, but it is 1/x at u = 1/2 *)
+  Check1["convergence certificate: a coefficient that vanishes in the domain", With[{X1 = Global`certTestX, U1 = Global`certTestU},
+    MBJobConvergence`mbeJobConvergenceCertificate[1/(X1 + (U1 - 1/2)^2), {X1}, "ParameterAssumptions" -> 0 < U1 < 1]["Certified"] === False &&
+      MBJobConvergence`mbeJobConvergenceCertificate[1/(1 + X1 + (U1 - 1/2)^2), {X1}, "ParameterAssumptions" -> 0 < U1 < 1]["Certified"] === True &&
+      MBJobConvergence`mbeJobConvergenceCertificate[1/(X1 + U1), {X1}, "ParameterAssumptions" -> 0 < U1 < 1]["Certified"] === True]];
+  (* R7.8 every code file of the engine, in all its subfolders, is in both code states: the contour validator
+     parameter_support/contour_check.py was in neither, and its change changed no key *)
+  Check1["code states see the contour validator", Module[{Tmp = CreateDirectory[], D1, St, A, B, O1, O2},
+    D1 = FileNameJoin[{Tmp, "SymbolicInt"}];
+    CopyDirectory[MBAnalytica`SymbolicInt`Private`$mbtSourceDirectory, D1];
+    D1 = D1 <> "/";
+    A = MBAnalytica`SymbolicInt`Private`mbtCodeStateOf[D1];
+    O1 = If[DownValues[Global`orsCodeStateOf] =!= {}, Global`orsCodeStateOf[D1], None];
+    St = OpenAppend[FileNameJoin[{D1, "parameter_support", "contour_check.py"}]];
+    WriteString[St, "\n# a change\n"];
+    Close[St];
+    B = MBAnalytica`SymbolicInt`Private`mbtCodeStateOf[D1];
+    O2 = If[DownValues[Global`orsCodeStateOf] =!= {}, Global`orsCodeStateOf[D1], None];
+    Quiet[DeleteDirectory[Tmp, DeleteContents -> True]];
+    A =!= B && (O1 === None || O1 =!= O2)]];
+  (* R7.7 the last folds of a batch: the workers launched by the call are closed on every exit, and the caller's pool keeps
+     its kernels and directories, also after a time limit: the launched workers ran on with their jobs after a time limit,
+     and the workers of the caller's pool kept the directory of the release *)
+  If[DownValues[MBParameterSubtraction`Private`psLastFoldMany] === {},
+    Get[FileNameJoin[{MBAnalytica`SymbolicInt`Private`$mbtSourceDirectory, "mbeParameterSubtractionCube.m"}]]];
+  Check1["last-fold workers: closed after a time limit, a pool untouched", Module[{Fix = CreateDirectory[], Script, Kernel1, Own,
+      Launched, Pool, Dirs0, Dirs1, R2, R3, Dirs3, Ok},
+    Export[FileNameJoin[{Fix, "load_standard.m"}], StringJoin["MBExactLastFold`mbeExactLastFold[d_, f_, ___] := (Put[$ProcessID, ",
+      "FileNameJoin[{\"", Fix, "\", \"worker_\" <> ToString[$ProcessID] <> \".pid\"}]]; If[FileExistsQ[FileNameJoin[{\"", Fix,
+      "\", \"slow\"}]], Pause[90]]; <|\"Status\" -> \"FAKE\", \"Job\" -> f|>);"], "Text"];
+    (* a. without a pool, in a fresh kernel: the workers launched by the call do not survive a time limit *)
+    Script = FileNameJoin[{Fix, "own.wls"}];
+    Export[Script, StringJoin["Get[\"", FileNameJoin[{MBAnalytica`SymbolicInt`Private`$mbtSourceDirectory, "mbeParameterSubtractionCube.m"}],
+      "\"];\nGlobal`$MBStandardDir = \"", Fix, "\"; Global`mbtSubkernelCapDynamic[] := 2; Global`$psLastFoldWorkers = 2;\n",
+      "Put[1, FileNameJoin[{\"", Fix, "\", \"slow\"}]];\n",
+      "r = TimeConstrained[MBParameterSubtraction`Private`psLastFoldMany[\"u\", {\"a\", \"b\"}, \"u\", 120, 120], 20, \"TIMEDOUT\"];\n",
+      "Pause[2];\npids = Get /@ FileNames[\"worker_*.pid\", \"", Fix, "\"];\n",
+      "alive = Select[pids, RunProcess[{\"kill\", \"-0\", ToString[#]}][\"ExitCode\"] === 0 &];\n",
+      "Put[{r, Length[Kernels[]], Length[pids], alive}, \"", FileNameJoin[{Fix, "own.m"}], "\"];\n"], "Text"];
+    Kernel1 = SelectFirst[{FileNameJoin[{$InstallationDirectory, "Executables", "WolframKernel"}],
+      FileNameJoin[{$InstallationDirectory, "MacOS", "WolframKernel"}], First[$CommandLine]}, FileExistsQ];
+    RunProcess[{Kernel1, "-noprompt", "-script", Script}];
+    Own = Quiet[Check[Get[FileNameJoin[{Fix, "own.m"}]], $Failed]];
+    Quiet[DeleteFile[FileNameJoin[{Fix, "slow"}]]];
+    Scan[DeleteFile, FileNames["worker_*.pid", Fix]];
+    (* b. the caller's pool keeps its kernels and directories after a normal run and after a time limit, idle at once *)
+    Block[{Global`$MBStandardDir = Fix, Global`mbtSubkernelCapDynamic, Global`$psLastFoldWorkers = 2, Global`$psLastFoldSerial = False},
+      Global`mbtSubkernelCapDynamic[] := 2;
+      Launched = If[Kernels[] === {}, LaunchKernels[2], {}];
+      Pool = Kernels[];
+      Dirs0 = ParallelEvaluate[Directory[]];
+      R2 = MBParameterSubtraction`Private`psLastFoldMany["unused", {"a", "b", "c"}, "unused", 60, 60];
+      Dirs1 = ParallelEvaluate[Directory[]];
+      Put[1, FileNameJoin[{Fix, "slow"}]];
+      R3 = TimeConstrained[MBParameterSubtraction`Private`psLastFoldMany["unused", {"a", "b"}, "unused", 120, 120], 20, "TIMEDOUT"];
+      Dirs3 = TimeConstrained[ParallelEvaluate[Directory[]], 30, "BUSY"];
+      DeleteFile[FileNameJoin[{Fix, "slow"}]];
+      Ok = Own === {"TIMEDOUT", 0, 2, {}} && Sort[Keys[R2]] === {"a", "b", "c"} && Kernels[] === Pool && Dirs0 === Dirs1 &&
+        R3 === "TIMEDOUT" && Dirs3 === Dirs0 && Kernels[] === Pool;
+      If[Launched =!= {}, CloseKernels[Launched]]];
+    Ok]];
+  (* T1. the highest requested order of a parameter tower whose block has a pole: the prefactor of the block was expanded to
+     eps^hi only, so that its eps^(hi + 1) term times the 1/eps of 3F2({-1 + e, -1 + 3 e, -4 + 5 e}; {e, -2 + 4 e}; -1) was
+     missing, and the light-split records of CosmoTreeMB with a delta^-2 pole were wrong at exactly the highest requested
+     order (bug report of 2026-11-17).  This is the residue of that record; its eps^0 term is 3.4571648675665447953... at
+     the point of the report, from the closure through eps^1 *)
+  If[MethodQ["Subtraction"],
+    Check1["parameter tower: the highest order with a block pole", Module[{E1 = Symbol["PolyLogTools`\[Epsilon]"],
+        U2 = Global`u2, U3 = Global`u3, U4 = Global`u4, Z1 = Global`z1, Term, R0, R1, Pt, C0, C1},
+      Term = MB`MBint[Pi^(3/2) U2^(-3/2 + E1) U3^(-3/2 + E1) U4^(-3/2 + E1) Gamma[-Z1] Gamma[3 - 2 E1]^4 Gamma[2 + Z1 - E1]*
+        Gamma[Z1 + 2 E1] Gamma[-1 + Z1 + 3 E1]/(Gamma[4 + Z1 - 2 E1] Gamma[2 - E1]^4 Gamma[1 + Z1 + 2 E1]), {{E1 -> 0}, {Z1 -> 3/2}}];
+      R0 = MBParameterSubtraction`Private`towerTerm[Term, E1, -3, 0, {U2, U3, U4}, 600, False];
+      R1 = MBParameterSubtraction`Private`towerTerm[Term, E1, -3, 1, {U2, U3, U4}, 600, False];
+      Pt = {U2 -> 9/10, U3 -> 4/5, U4 -> 3/5};
+      AssociationQ[R0] && AssociationQ[R1] && (
+        C0 = MBAnalytica`Private`NumericValue[Coefficient[Expand[R0["Expression"]], E1, 0] /. Pt];
+        C1 = MBAnalytica`Private`NumericValue[Coefficient[Expand[R1["Expression"]], E1, 0] /. Pt];
+        NumericQ[C0] && NumericQ[C1] && Abs[C0 - C1] < 10^-15 && Abs[C0 - 3.4571648675665447953] < 10^-12)]];
+    (* the record itself: its delta^0 coefficient with delta^0 and with delta^1 the highest requested order *)
+    Check1["light-split record: the same delta^0 with one order more", Module[{U2 = Global`u2, U3 = Global`u3, U4 = Global`u4,
+        U5 = Global`u5, Z1 = Global`z1, Z2 = Global`z2, ZA = Global`za, ZB = Global`zb, ZC = Global`zc, ZD = Global`zd, D1 = Global`delta,
+        Rec, V0, V1, Num0},
+      Rec = 2^(3 + 3 (1 - D1) - 4 (3/2 - D1) - D1) Pi^(3/2) U2^(-3/2 - ZB) U3^(-3/2 - ZC) U4^(-3/2 - ZD) U5^Z2 Gamma[-Z1]*
+        Gamma[2 - D1 + Z1] Gamma[-Z2] Gamma[-ZA] Gamma[3 - D1 + ZA] Gamma[D1 + ZA] Gamma[-ZB] Gamma[3 - D1 + ZB] Gamma[D1 + ZB]*
+        Gamma[-ZC] Gamma[3 - D1 + ZC] Gamma[D1 + ZC] Gamma[-D1 + Z1 + Z2 - ZB - ZC - ZD] Gamma[-1 - D1 + Z1 + Z2 - ZA - ZB - ZC - ZD]*
+        Gamma[-ZD] Gamma[3 - D1 + ZD] Gamma[D1 + ZD]/(Gamma[2 - D1]^4 Gamma[D1]^4 Gamma[4 - 2 D1 + Z1]*
+        Gamma[1 - D1 + Z1 + Z2 - ZB - ZC - ZD]);
+      V0 = MBEvaluate[Rec, {U2, U3, U4, U5}, {D1, 0}, Method -> "Subtraction"];
+      V1 = MBEvaluate[Rec, {U2, U3, U4, U5}, {D1, 1}, Method -> "Subtraction"];
+      Num0[V_] := MBAnalytica`Private`NumericValue[Coefficient[Expand[If[Head[V] === ConditionalExpression, First[V], V]], D1, 0] /.
+        {U2 -> 9/10, U3 -> 4/5, U4 -> 3/5, U5 -> 13/20}];
+      NumericQ[Num0[V0]] && NumericQ[Num0[V1]] && Abs[Num0[V0] - Num0[V1]] < 10^-12 && Abs[Num0[V1] - 22.862253212445644] < 10^-9]]]];
 
 Print[""];
 Failed1 = Select[TestResults, ! Last[#] &];
