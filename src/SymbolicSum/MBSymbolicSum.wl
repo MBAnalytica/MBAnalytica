@@ -412,10 +412,12 @@ SafeEval[Expr_] := Module[{Res},
 MBCHKeepSym = {"HarmonicSums`H"};
 
 
+(* a symbol of a package context is a leftover of a step that did not finish, unless it is a kinematic variable of the
+   integral: a parameter of a private context was taken for one (review of f57501b) *)
 LeakQ[Expr_] := Module[{Bad},
   Bad = Cases[Expr,
      Sym_Symbol /; ! MemberQ[{"System`", "Global`"}, Context[Sym]] &&
-       ! MemberQ[MBCHKeepSym, Context[Sym] <> SymbolName[Sym]] :> Sym,
+       ! MemberQ[MBCHKeepSym, Context[Sym] <> SymbolName[Sym]] && ! MemberQ[MBCHScale, HoldPattern[Sym]] :> Sym,
      {0, Infinity}, Heads -> True];
   Bad = DeleteDuplicates[Bad];
   Return[Length[Bad] > 0]];
