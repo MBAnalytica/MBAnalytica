@@ -317,19 +317,33 @@ private:
                 "exponent must be an integer literal; symbolic "
                 "exponents are outside Phase-3 scope");
         }
-        // Require exp to be an integer. Rat::to_string() for an
-        // integer prints as "N" or "-N" without a slash.
+        // Require exp to be an exact integer. Rat::to_string() for an
+        // integer prints as "N" or "-N"; anything else (a fraction, a
+        // symbol, a sum) is refused. The whole string must be an
+        // optionally signed run of digits, all of it read by stol: the
+        // check for a few variable letters let "2*t + 1" and "2*hfPI"
+        // through, and stol read their leading 2, so that x^(2*t+1) and
+        // x^(2*Pi) became x^2 (review of f57501b).
         std::string s = exp.leaf_rat().to_string();
-        if (s.find('/') != std::string::npos
-            || s.find('(') != std::string::npos
-            || s.find_first_of("xyzabcd") != std::string::npos) {
+        bool integer_literal = !s.empty() && s != "-";
+        for (std::size_t i = 0; integer_literal && i < s.size(); ++i) {
+            const unsigned char ch = static_cast<unsigned char>(s[i]);
+            if (!(std::isdigit(ch) || (i == 0 && ch == '-'))) {
+                integer_literal = false;
+            }
+        }
+        if (!integer_literal) {
             throw ParseError(
                 "non-integer exponent '" + s + "'; only integer "
                 "exponents are supported");
         }
         long n = 0;
-        try { n = std::stol(s); }
+        std::size_t used = 0;
+        try { n = std::stol(s, &used); }
         catch (...) {
+            throw ParseError("cannot interpret exponent '" + s + "' as long");
+        }
+        if (used != s.size()) {
             throw ParseError("cannot interpret exponent '" + s + "' as long");
         }
         if (n == 0) {
