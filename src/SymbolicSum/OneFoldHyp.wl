@@ -319,11 +319,58 @@ ArgumentBelowOneQ[Y_] := Module[{Vars, Domain},
   Return[TrueQ[Quiet[TimeConstrained[Resolve[ForAll[Vars, Domain, Y < 1], Reals], 10, False]]]]];
 
 
+(* the binomial integral PreFac(eps) Int dz/(2 pi i) Gamma(-z) Gamma(a + z) X^z, a = a0 + c eps with a half-integer
+   a0 > 0 (the integer offsets are the class above) and one kinematic variable X with -X < 1 on the domain.  A straight
+   contour between -a0 and 0 separates the poles for small eps, and closing it to the right gives the binomial series
+     Gamma(a) Sum_n (a)_n (-X)^n/n! = Gamma(a) (1 + X)^(-a),
+   which is the value for every X > -1.  Its eps expansion has the constants Pi, Log[2], EulerGamma and zeta values of
+   the Gamma functions at half-integers.  The class above refused a half-integer offset, and the general summation of
+   SymbolicSum took more than 90 s for Gamma[-z] Gamma[1/2 + ep + z] x^z/Gamma[1/2 + ep] = (1 + x)^(-1/2 - ep)
+   (review of f57501b) *)
+BinomialQ[Integrand_, Eps_Symbol] := Module[{Factors, GammaArgs, IntVars, IntVar, PreFac = 1, MinusCount = 0, Offsets = {},
+    KinList = {}, Good = True, A, A0, C1},
+  Factors = FactorList1[Integrand];
+  GammaArgs = Cases[Integrand, Gamma[Arg1_] :> Arg1, Infinity];
+  IntVars = Union[Cases[GammaArgs, Sym_Symbol /; Sym =!= Eps && ! NumericQ[Sym], {0, Infinity}]];
+  If[Length[IntVars] =!= 1, Return[$Failed]];
+  IntVar = First[IntVars];
+  Do[
+    Which[
+      FreeQ[Fac, IntVar], PreFac = PreFac Fac,
+      Fac === Gamma[-IntVar], MinusCount = MinusCount + 1,
+      MatchQ[Fac, Gamma[_]] && PolynomialQ[Fac[[1]], {IntVar, Eps}] && Exponent[Fac[[1]], IntVar] === 1 &&
+        Coefficient[Fac[[1]], IntVar] === 1 && Exponent[Fac[[1]], Eps] <= 1, AppendTo[Offsets, Expand[Fac[[1]] - IntVar]],
+      MatchQ[Fac, Power[_, _]] && Fac[[2]] === IntVar && FreeQ[Fac[[1]], IntVar | Eps], AppendTo[KinList, Fac[[1]]],
+      True, Good = False],
+    {Fac, Factors}];
+  If[! Good || MinusCount =!= 1 || Length[Offsets] =!= 1 || Length[KinList] =!= 1, Return[$Failed]];
+  A = First[Offsets];
+  A0 = A /. Eps -> 0;
+  C1 = Coefficient[A, Eps];
+  If[! MatchQ[A0, _Rational] || Denominator[A0] =!= 2 || ! TrueQ[A0 > 0] || ! MatchQ[C1, _Integer | _Rational], Return[$Failed]];
+  Return[<|"Prefactor" -> PreFac, "A" -> A, "X" -> First[KinList], "z" -> IntVar|>]];
+
+
+BinomialExpand[Integrand_, Eps_Symbol, {Lo_Integer, Hi_Integer}] := Module[{Parsed, X, Result, Inv, LowPower},
+  Parsed = BinomialQ[Integrand, Eps];
+  If[Parsed === $Failed, Return[$Failed]];
+  X = Parsed["X"];
+  If[! ArgumentBelowOneQ[-X], Return[$Failed]];
+  (* FunctionExpand writes the polygamma constants at half-integers, PolyGamma[0, 3/2] or PolyGamma[2, 1/2], which Series
+     leaves, through EulerGamma, Log[2], Pi and zeta values *)
+  Result = FunctionExpand[Normal[Series[Parsed["Prefactor"] Gamma[Parsed["A"]] (1 + X)^(-Parsed["A"]), {Eps, 0, Hi}]]];
+  If[! FreeQ[Result, SeriesData | Gamma | PolyGamma | Indeterminate | ComplexInfinity | DirectedInfinity], Return[$Failed]];
+  (* no term below the leading pole that MBEvaluate determined from MBresolve *)
+  LowPower = -Exponent[Expand[Result] /. Eps -> 1/Inv, Inv, Max];
+  If[LowPower < Lo, Return[$Failed]];
+  Return[Association[Table[Order1 -> Coefficient[Expand[Result], Eps, Order1], {Order1, Lo, Hi}]]]];
+
+
 OneFoldHypExpand[Integrand_, Eps_Symbol, {Lo_Integer, Hi_Integer}] := Catch[Module[
   {Parsed, GammaList, X, PreFac, Norm, N0, Sigma, Nu, N1, T, Ratio, PochProd, Leading, Inv, Order2, Exponent1, ExpSeries,
    SS, Generic, Exceptional, Total1, Result, LowPower},
   Parsed = OneFoldHypQ[Integrand, Eps];
-  If[Parsed === $Failed, Throw[$Failed, "OneFoldHyp"]];
+  If[Parsed === $Failed, Throw[BinomialExpand[Integrand, Eps, {Lo, Hi}], "OneFoldHyp"]];
   GammaList = Parsed["Gammas"];
   X = Parsed["X"];
   If[! ArgumentBelowOneQ[-X], Throw[$Failed, "OneFoldHyp"]];
