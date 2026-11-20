@@ -643,8 +643,11 @@ $mbtFailedPieces = {};
    (2026-11-10) every value computed before the corner search counted the unions of the vanishing sets and the vanishing
    orders of the letters (a corner it missed could give a cube without its pole); v6 (2026-11-12) every value computed
    before the exact endpoint tests, the faced corners that stay away from their ends, the split of square factors and
-   the complete Newton expansion of the Barnes polynomials (reviews of 07d9877, 5045340 and c51fb0a). *)
-$mbtCacheVersion = 6;
+   the complete Newton expansion of the Barnes polynomials (reviews of 07d9877, 5045340 and c51fb0a); v7 (2026-11-19) every
+   value computed before the poles of the one-fold closer were read at eps = 0, the safe probes of the faithful cubes,
+   the proved signs of Abs, the exact exponents of the native parser and the reflected last folds of the untouched
+   source (review of f57501b). *)
+$mbtCacheVersion = 7;
 (* the SHA-256 hashes of the native integrators (the plain and the guarded HyperFLINT), the dependencies and the code of
    the engine are part of every piece key, so that a value computed by another build of the integrators, of a dependency
    or of the engine itself is never reused (2026-11-09).  The keys of the pieces named the integrators and the
@@ -654,21 +657,21 @@ mbtNativeFingerprint[] := mbtNativeFingerprint[] = mbtFingerprintOf[mbtCodeState
 mbtFingerprintOf[CodeState_] := Hash[{
   Map[If[StringQ[#] && FileExistsQ[#], FileHash[#, "SHA256"], None] &,
     {Global`$MBStandardHyperFLINTBinary, Global`$MBStandardHyperFLINTGuardedBinary}], mbtDependencyState[], CodeState}, "SHA256"];
-(* the code of the engine: every code file of the engine folder and of its subfolders of closers, and the MB tools of
-   dep/MB, by name and content, computed once per kernel.  Paths are relative, so that a package moved to another folder
-   keeps its keys *)
+(* the code of the engine: every code file of the engine folder and of all its subfolders, and the MB tools of dep/MB,
+   by name and content, computed once per kernel.  Paths are relative, so that a package moved to another folder keeps
+   its keys.  The piece keys and the residue store read the same list (mbeResidueStore.m); both had named the folders of
+   the closers one by one and left out the contour validator parameter_support/contour_check.py, whose change then
+   changed no key (review of f57501b) *)
 $mbtSourceDirectory = DirectoryName[$InputFileName];
 mbtCodeState[] := mbtCodeState[] = mbtCodeStateOf[$mbtSourceDirectory];
-mbtCodeStateOf[d_] := Module[{mb, files},
+mbtCodeFiles[d_] := Module[{mb, files},
   mb = If[StringQ[Global`$MBStandardVendorDir], FileNameJoin[{Global`$MBStandardVendorDir, "MB"}], None];
-  files = If[! StringQ[d] || ! DirectoryQ[d], {}, Join[
-    FileNames[{"*.m", "*.wl", "*.py", "*.wls"}, d],
-    FileNames[{"*.m", "*.wl", "*.py"}, FileNameJoin[{d, "multifold_close"}]],
-    FileNames[{"*.m", "*.wl", "*.py"}, FileNameJoin[{d, "intvolflint"}]],
-    FileNames[{"*.m", "*.wl"}, FileNameJoin[{d, "mbtools"}]],
-    If[StringQ[mb] && DirectoryQ[mb], FileNames[{"*.m", "*.wl"}, mb], {}]]];
-  files = Select[DeleteDuplicates[files], FileExistsQ[#] && ! DirectoryQ[#] &];
-  Hash[Map[{FileNameTake[#, -2], FileHash[#, "SHA256"]} &, Sort[files]], "SHA256"]];
+  files = Join[If[! StringQ[d] || ! DirectoryQ[d], {}, FileNames[{"*.m", "*.wl", "*.wls", "*.py"}, d, Infinity]],
+    If[StringQ[mb] && DirectoryQ[mb], FileNames[{"*.m", "*.wl"}, mb], {}]];
+  Sort[Select[DeleteDuplicates[files], FileExistsQ[#] && ! DirectoryQ[#] &]]];
+(* a file of the folder by its path inside it, any other by its folder and name (MB/MB.m) *)
+mbtRelativeName[F_String, d_] := If[StringQ[d] && StringStartsQ[F, d], StringDrop[F, StringLength[d]], FileNameTake[F, -2]];
+mbtCodeStateOf[d_] := Hash[Map[{mbtRelativeName[#, d], FileHash[#, "SHA256"]} &, mbtCodeFiles[d]], "SHA256"];
 (* the identity of what a value depends on besides the integrators and the code of the engine: the Wolfram version, the
    third-party packages (PolyLogTools, HPL with the manifest of its tables, HypExp, HyperIntica, the manifests of the
    downloaded files and the patches), the sixth-root tables, the MZV reductions of the integrator and the GiNaC shell.
@@ -1693,53 +1696,64 @@ mbeDegenerateRepeatedGammaEuler[integrand_, contourRules_, mbVars_List,
     "DegenerateGammaPreprocess" -> rep|>];
 
 (* ------------------------------------------------------------------
-   Clean residual Abs[...] factors via numerical sign sampling.
-   Block 7 emits 1/Abs[jacobian] whenever a delta-resolution Jacobian
-   has a sign that isn't algebraically obvious. Simplify[..., 0<v<1]
-   catches simple Abs[v_i] forms but fails on sums-of-products like
-   Abs[-v1*v2 + (-1+v1)*v3]. This helper evaluates each Abs argument
-   at ~8 random points in (0.05, 0.95)^n; if every sample has the same
-   sign, drop Abs (with the appropriate sign). Otherwise leave Abs
-   alone (genuinely sign-indeterminate). Cheap and surgical: only runs
-   when Abs survives Simplify and only touches Abs subexpressions.
+   Remove the Abs[...] factors whose sign is proved on the open cube.
+   Block 7 emits 1/Abs[jacobian] whenever a delta-resolution Jacobian has a sign that is not algebraically obvious,
+   and Simplify[..., 0 < v < 1] catches only simple forms such as Abs[v_i].  Abs[arg] becomes arg or -arg only when
+   arg >= 0 or arg <= 0 is proved on the whole open cube (0, 1)^n: by Resolve, or, for a rational function with exact
+   rational coefficients, by the signs of the Bernstein coefficients of the factors of its numerator and denominator.
+   Any other Abs is kept, and the backends refuse the piece.  The sign was decided by eight random points in
+   (0.05, 0.95)^n when Resolve did not prove it: Abs[x - 1/100] became x - 1/100, and Euler2MPL returned 49/100 with
+   AllSucceeded instead of 4901/10000 (review of f57501b).
    ------------------------------------------------------------------ *)
-mbeCleanAbsBySampling[expr_, cubeVars_List] := Module[
-  {nSamples = 8, samples, replaceOne, cubeAss},
+(* the Bernstein coefficients of a polynomial on [0, 1]^n for the degrees degs, one variable at a time:
+   b_k = Sum_{j <= k} Binomial[k, j]/Binomial[d, j] a_j in every variable *)
+mbeBernsteinCoefficients[p_, vars_List, degs_List] := Module[{coeffs = {p}},
+  Do[With[{x = vars[[i]], d = degs[[i]]},
+      coeffs = Flatten[Map[Function[q, Module[{c = CoefficientList[q, x], n},
+          n = Length[c] - 1;
+          Table[Sum[Binomial[k, j]/Binomial[d, j] If[j <= n, c[[j + 1]], 0], {j, 0, k}], {k, 0, d}]]], coeffs]]],
+    {i, Length[vars]}];
+  coeffs];
+(* 1 when every Bernstein coefficient of the polynomial on [0, 1]^n is >= 0 (the polynomial is >= 0 on the closed cube),
+   -1 when every one is <= 0, 0 otherwise: also for coefficients that are not exact rational numbers, and for a
+   polynomial too large to expand.  The degrees are raised by up to two in every variable, which sharpens the bounds *)
+mbeBernsteinSign[poly_, vars_List] := Module[{p = Expand[poly], degs0, sign = 0},
+  If[!PolynomialQ[p, vars], Return[0]];
+  If[!AllTrue[Flatten[{CoefficientList[p, vars]}], MatchQ[#, _Integer | _Rational] &], Return[0]];
+  degs0 = Exponent[p, #] & /@ vars;
+  Do[Module[{degs = degs0 + e, coeffs},
+      If[Times @@ (degs + 1) > 20000, Break[]];
+      coeffs = mbeBernsteinCoefficients[p, vars, degs];
+      Which[AllTrue[coeffs, # >= 0 &], sign = 1; Break[],
+        AllTrue[coeffs, # <= 0 &], sign = -1; Break[]]],
+    {e, 0, 2}];
+  sign];
+(* the sign of a rational function on the open cube from its factors: 1 when it is proved >= 0, -1 when it is proved
+   <= 0, 0 when neither is proved.  Every factor that depends on the variables must be a polynomial with exact rational
+   coefficients; one of even multiplicity is then >= 0, any other needs a sign of its own *)
+mbeRationalSign[tg_, vars_List] := Module[{sign = 1},
+  Do[Module[{f = fac[[1]], m = fac[[2]], s1},
+      s1 = Which[
+        FreeQ[f, Alternatives @@ vars], If[NumericQ[f] && TrueQ[Im[f] == 0] && TrueQ[f != 0], Sign[f], 0],
+        !PolynomialQ[f, vars] || !AllTrue[Flatten[{CoefficientList[f, vars]}], MatchQ[#, _Integer | _Rational] &], 0,
+        EvenQ[m], 1,
+        True, mbeBernsteinSign[f, vars]];
+      If[s1 === 0, sign = 0; Break[]];
+      If[OddQ[m], sign = sign s1]],
+    {fac, Join[FactorList[Numerator[tg]], FactorList[Denominator[tg]]]}];
+  sign];
+mbeCleanAbs[expr_, cubeVars_List] := Module[{cubeAss, replaceOne},
   If[FreeQ[expr, Abs] || cubeVars === {}, Return[expr]];
-  (* ANALYTIC-FIRST sign resolution: PROVE Abs[arg] = +/-arg on the open cube
-     (0,1)^n via Resolve[ForAll ...] (rigorous, not random sampling).  Needed for
-     the 4-fold psi0^4 Bell sub-pieces whose Abs args random sampling left
-     unresolved (e.g. Abs[(s1 s2(-1+t2)t2)/(s1 s2(-1+t2)-t2 u1)^2] is strictly
-     negative on the cube -> -arg).  Falls back to sampling only if Resolve is
-     inconclusive/times out. *)
   cubeAss = And @@ Join[Thread[cubeVars > 0], Thread[cubeVars < 1]];
-  samples = Table[
-    Thread[cubeVars -> RandomReal[{0.05, 0.95}, Length[cubeVars]]],
-    {nSamples}];
-  replaceOne[arg_] := Module[{vals, signs, tg = Together[arg]},
-    If[TrueQ@Quiet@TimeConstrained[
-        Resolve[ForAll[cubeVars, Implies[cubeAss, tg > 0]], Reals], 5, False],
+  replaceOne[arg_] := Module[{tg = Together[arg], prod, sign},
+    (* the sign of N/D is the sign of the polynomial N D wherever D does not vanish *)
+    prod = Numerator[tg] Denominator[tg];
+    If[TrueQ@Quiet@TimeConstrained[Resolve[ForAll[cubeVars, Implies[cubeAss, prod >= 0]], Reals], 5, False],
       Return[arg]];
-    If[TrueQ@Quiet@TimeConstrained[
-        Resolve[ForAll[cubeVars, Implies[cubeAss, tg < 0]], Reals], 5, False],
+    If[TrueQ@Quiet@TimeConstrained[Resolve[ForAll[cubeVars, Implies[cubeAss, prod <= 0]], Reals], 5, False],
       Return[-arg]];
-    (* Localized Quiet for Power::indet/Infinity::indet:
-       evaluating `arg` at random sample points can transiently hit
-       0^0 / 0/0 sub-expressions on factors that symbolically simplify
-       cleanly elsewhere. The AllTrue NumericQ check below already
-       rejects samples that returned Indeterminate, so the message
-       carries no useful signal here. Restricted to this helper only
-       -- the rest of the pipeline still emits Power::indet so any
-       genuine pathology (e.g. PLT fit-point silent zero) stays
-       visible to the user. *)
-    vals = Quiet[N[arg /. #] & /@ samples,
-      {Power::indet, Infinity::indet, Power::infy, General::stop}];
-    If[!AllTrue[vals, NumericQ[#] && Im[#] == 0 &], Return[Abs[arg]]];
-    signs = Sign[vals];
-    Which[
-      AllTrue[signs, # > 0 &],  arg,
-      AllTrue[signs, # < 0 &], -arg,
-      True,                     Abs[arg]]];
+    sign = Quiet@TimeConstrained[mbeRationalSign[tg, cubeVars], 20, 0];
+    Which[sign === 1, arg, sign === -1, -arg, True, Abs[arg]]];
   expr /. Abs[arg_] :> replaceOne[arg]];
 
 (* ------------------------------------------------------------------
@@ -4499,14 +4513,14 @@ MBtoEuler[integrand_, contourRules_, mbVars_List, opts:OptionsPattern[MBtoEuler]
                Block 7's activeAss). Skipping otherwise avoids 20+ min hangs
                on multi-cube-var integrands. If Abs survives Simplify (e.g.
                Abs of a sum-of-products like -v1*v2 + (-1+v1)*v3 that
-               Simplify can't sign-determine), fall back to numerical
-               sign sampling -- usually clears the residual. *)
+               Simplify can't sign-determine), fall back to the sign proof
+               of mbeCleanAbs, which keeps every Abs whose sign it cannot prove. *)
             If[!FreeQ[subEuler, Abs],
               posAss = If[subCubeVars === {}, True,
                 And @@ Join[Thread[subCubeVars > 0], Thread[subCubeVars < 1]]];
               subEuler = Simplify[subEuler, posAss];
               If[!FreeQ[subEuler, Abs],
-                subEuler = mbeCleanAbsBySampling[subEuler, subCubeVars]]];
+                subEuler = mbeCleanAbs[subEuler, subCubeVars]]];
             AppendTo[irEulers, {subEuler, subCubeVars}];
             irSuccess += 1]],
         {ii, Length[irSubInts]}];
@@ -4909,7 +4923,7 @@ MBtoEuler[integrand_, contourRules_, mbVars_List, opts:OptionsPattern[MBtoEuler]
        symbols).  The tracked CubeVariables lists can be INCOMPLETE for compound Part-B
        corrections (e.g. psi1^2 -> two integral-rep s-vars from the recursive worklist,
        only one tracked) -> the untracked s-var leaks unintegrated and survives in an
-       Abs[...] the sampler then cannot resolve (broke piece 34 sub-pieces 83/86/91/95).
+       Abs[...] whose sign then cannot be resolved (broke piece 34 sub-pieces 83/86/91/95).
        Union the tracked list with the detected vars to guarantee completeness. *)
     cubeVarsOf[e_] := Cases[e, (h_Symbol)[_] /;
         MemberQ[{"t", "u", "s"}, SymbolName[h]], Infinity] // DeleteDuplicates;
@@ -4920,7 +4934,7 @@ MBtoEuler[integrand_, contourRules_, mbVars_List, opts:OptionsPattern[MBtoEuler]
         And @@ Join[Thread[partAVars > 0], Thread[partAVars < 1]]];
       partAEuler = Simplify[partAEuler, posAss];
       If[!FreeQ[partAEuler, Abs],
-        partAEuler = mbeCleanAbsBySampling[partAEuler, partAVars]]];
+        partAEuler = mbeCleanAbs[partAEuler, partAVars]]];
     partBEntries = Table[{partBEulers[[k]],
         Union[partBStreams[[k]]["CubeVariables"], cubeVarsOf[partBEulers[[k]]]]},
       {k, Length[partBEulers]}];
@@ -5418,19 +5432,35 @@ mbeOFCDecompose[f_, z_] := Module[{fac, gam = {}, rest = 1},
     {t, fac}];
   <|"Gammas" -> gam, "Rest" -> rest|>];
 
-mbeOFCRightPoles[gam_List, z_, c_?NumericQ, eN_] := Module[
-  {towers = {}, finite = <||>},
+(* the side of the contour of every pole, in the limit e -> 0: the residue is valid in a neighbourhood of e = 0 as long as
+   no pole crosses its contour there, so the side at e = 0 itself is the side of the whole neighbourhood.  It was read
+   at the probe eN, which can lie beyond a crossing: for Gamma[-z] Gamma[3/2 + 100 e + z] on Re z = -221/280 the pole
+   of the second Gamma crosses at e = -199/28000, the fixed probe e = -1/100 put it on the right, and its residue
+   Gamma[3/2] was subtracted from the value (review of f57501b).  Other symbols of eN keep the values it gives them (the
+   copies of the regulated tower carry lam e, which vanishes with e).  A pole on the contour at e = 0, or a position
+   that is not a real number there, is a refusal *)
+mbeOFCRightPoles[gam_List, z_, c_?NumericQ, eN_] := mbeOFCRightPoles[gam, z, c, eN, First[Flatten[{eN}]][[1]]];
+mbeOFCRightPoles[gam_List, z_, c_?NumericQ, eN_, e_] := Module[
+  {towers = {}, finite = <||>, lim, cE, at0},
+  lim = Prepend[DeleteCases[Flatten[{eN}], HoldPattern[e -> _]], e -> 0];
+  cE = If[MatchQ[c, _Real], Rationalize[c, 0], c];
+  at0[x_] := Module[{v = x /. lim},
+    If[! (NumericQ[v] && TrueQ[Im[v] == 0]), mbeOFC$fail["a pole position is not a real number at eps = 0: " <> ToString[x]]];
+    Re[v]];
   Do[Module[{l = g[[1]], p = g[[2]], al, be},
     If[p > 0,
      al = Coefficient[l, z, 0]; be = Coefficient[l, z, 1];
      Which[
       be === 0, Null,                          (* constant Gamma: fine *)
       be === -1,
-      Module[{n0 = Max[0, Ceiling[c - (al /. eN)]]},
+      Module[{d = cE - at0[al], n0},
+       If[IntegerQ[d] && d >= 0, mbeOFC$fail["a pole lies on the contour at eps = 0"]];
+       n0 = Max[0, Ceiling[d]];
        AppendTo[towers, <|"Base" -> al + n0, "Al" -> al, "N0" -> n0, "Mult" -> p|>]],
       be === 1,
-      Module[{k = 0},
-       While[((-al - k) /. eN) > c,
+      Module[{k = 0, d = -at0[al] - cE},
+       If[IntegerQ[d] && d >= 0, mbeOFC$fail["a pole lies on the contour at eps = 0"]];
+       While[d - k > 0,
         finite[-al - k] = Lookup[finite, Key[-al - k], 0] + p; k++]],
       True, mbeOFC$fail["slope not 0/+-1: " <> ToString[l]]]]],
    {g, gam}];
@@ -5471,7 +5501,7 @@ mbeOFCFiniteRes[f_, z_, z0_, m_] :=
 mbeOFCClose[f_, z_, e_, c_?NumericQ, eN_] := Catch[Module[
   {dec, rp, parts = {}, exact = 0},
   dec = mbeOFCDecompose[f, z];
-  rp = mbeOFCRightPoles[dec["Gammas"], z, c, eN];
+  rp = mbeOFCRightPoles[dec["Gammas"], z, c, eN, e];
   Do[If[tw["Mult"] > 1, mbeOFC$fail["multiple-pole tower unsupported"]];
    Module[{t = mbeOFCTowerSum[dec, z, tw["Base"], e,
       Lookup[tw, "Al", None], Lookup[tw, "N0", 0]]},
@@ -5836,14 +5866,14 @@ mbtIntegrateOnePiece[cubeIntegrand_, cubeVars_List, opts_Association] := Module[
   If[cubeVars === {},
     Return[<|"Success" -> True, "Result" -> cubeIntegrand,
       "CubeVariables" -> {}, "ScopeMessage" -> ""|>]];
-  (* Pre-clean residual Abs[...] factors via numerical sign sampling.
-     Either backend (AEI, IntVol) cannot integrate through Abs of
-     sums-of-products (e.g. Abs[-v1*v2+(-1+v1)*v3]); the sampler
-     resolves the sign and drops Abs when sign-definite on (0,1)^n. *)
+  (* Pre-clean residual Abs[...] factors: neither backend (AEI, IntVol) can
+     integrate through Abs of sums-of-products (e.g. Abs[-v1*v2+(-1+v1)*v3]);
+     mbeCleanAbs drops Abs only where its sign is proved on (0,1)^n, and a
+     kept Abs makes both backends refuse the piece. *)
   cleanedIntegrand = If[FreeQ[cubeIntegrand, Abs], cubeIntegrand,
-    MBAnalytica`SymbolicInt`Private`mbeCleanAbsBySampling[cubeIntegrand, cubeVars]];
+    MBAnalytica`SymbolicInt`Private`mbeCleanAbs[cubeIntegrand, cubeVars]];
   If[verbose && !FreeQ[cubeIntegrand, Abs] && FreeQ[cleanedIntegrand, Abs],
-    Print["  [Euler2MPL] Abs cleared via sign sampling."]];
+    Print["  [Euler2MPL] Abs cleared by a sign proof."]];
   aeiRes = Quiet@mbtIntegrateOnePieceAEI[cleanedIntegrand, cubeVars, opts];
   If[AssociationQ[aeiRes] && TrueQ[aeiRes["Success"]],
     Return[aeiRes]];

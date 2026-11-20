@@ -27,14 +27,20 @@ bernsteinMulti[poly_,vars_,degs_]:=Module[{p=poly,coeffs},
     coeffs=new],{i,Length[vars]}];
   coeffs];
 Options[mbeBernsteinModel]={"Elevation"->3,"ParameterAssumptions"->True};
+(* the lower bound of a positive denominator is the sum of its Bernstein terms whose coefficients are proved strictly
+   positive on the whole parameter domain: a coefficient that vanishes at a value of the domain gives no lower bound
+   there.  The terms with a coefficient that is only not identically zero were kept: 1/(x + (u - 1/2)^2) was certified
+   on 0 < u < 1 with the support {1 - x, x}, although it is 1/x, divergent, at u = 1/2 (review of f57501b).  The
+   numerator majorants keep every term that is not identically zero (mbeJobConvergenceCertificate) *)
 mbeBernsteinModel[poly_,vars_List,OptionsPattern[]]:=Module[{degs0,dom=OptionValue["ParameterAssumptions"],result=$Failed},
   degs0=Exponent[poly,#]&/@vars;
-  Do[Module[{degs=degs0+e,cf,pos,terms},
+  Do[Module[{degs=degs0+e,cf,pos,terms,strict},
     cf=bernsteinMulti[poly,vars,degs];
     If[cf===$Failed,Continue[]];
-    pos=AllTrue[Values[cf],TrueQ[Simplify[#>=0,Assumptions->dom]]&]&&AnyTrue[Values[cf],TrueQ[Simplify[#>0,Assumptions->dom]]&];
+    strict=Select[Keys[cf],TrueQ[Simplify[cf[#]>0,Assumptions->dom]]&];
+    pos=AllTrue[Values[cf],TrueQ[Simplify[#>=0,Assumptions->dom]]&]&&strict=!={};
     If[pos,
-      terms=Table[Join[Flatten[Table[ConstantArray[i,key[[i]]],{i,Length[vars]}]],Flatten[Table[ConstantArray[-i,degs[[i]]-key[[i]]],{i,Length[vars]}]]],{key,Select[Keys[cf],!TrueQ[Simplify[cf[#]==0,Assumptions->dom]]&]}];
+      terms=Table[Join[Flatten[Table[ConstantArray[i,key[[i]]],{i,Length[vars]}]],Flatten[Table[ConstantArray[-i,degs[[i]]-key[[i]]],{i,Length[vars]}]]],{key,strict}];
       result=<|"Positive"->True,"Degrees"->degs,"Elevation"->e,"Terms"->terms,"Coefficients"->cf|>;Break[]]],{e,0,OptionValue["Elevation"]}];
   If[result===$Failed,<|"Positive"->False,"Reason"->"no non-negative Bernstein expansion up to elevation "<>ToString[OptionValue["Elevation"]]|>,result]];
 (* 09-26 (v2 "Pareto" numerator model): the product of the numerator factors' Bernstein majorants enters the

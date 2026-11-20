@@ -151,6 +151,77 @@ def log_evaluate(tree, z, p):
     return np.log(evaluate(tree, z, p))
 
 
+def has_param(tree):
+    """Whether a syntax tree depends on the parameters, also through Gamma arguments and exponents."""
+    op, *args = tree
+    if op == 'param':
+        return True
+    if op in ('num', 'var'):
+        return False
+    return any(has_param(child) for child in args)
+
+
+def _at(node, p):
+    return node(p) if callable(node) else node
+
+
+def _compile_value(tree, z):
+    """evaluate() for a fixed batch z: a parameter-free subtree is computed once, the rest
+    in the same operations and order as evaluate()."""
+    if not has_param(tree):
+        return evaluate(tree, z, [])
+    op, *args = tree
+    if op == 'param':
+        return lambda p: p[args[0]]
+    children = [_compile_value(t, z) for t in args]
+    def apply(p):
+        a = [_at(c, p) for c in children]
+        if op == 'Plus':
+            return sum(a)
+        if op == 'Times':
+            return functools.reduce(lambda x, y: x*y, a, 1)
+        if op == 'Power':
+            return np.power(*a)
+        if op == 'Gamma':
+            return special.gamma(a[0])
+        if op == 'PolyGamma':
+            return polygamma(round(a[0].real), a[1])
+        if op == 'Log':
+            return np.log(a[0])
+        raise ValueError('unsupported syntax node: '+op)
+    return apply
+
+
+def compile_log(tree, z):
+    """log_evaluate() for a fixed batch z of contour points, as a function of the parameters.
+
+    The parameter-free subtrees (spectator Gamma functions above all) are computed once for
+    the batch and reused for every parameter point; every value is formed by the same
+    operations in the same order as log_evaluate(), so the arrays are identical.  The cache
+    lives as long as the returned function, one batch."""
+    if not has_param(tree):
+        return log_evaluate(tree, z, [])
+    op, *args = tree
+    if op == 'Times':
+        children = [compile_log(t, z) for t in args]
+        return lambda p: sum(_at(c, p) for c in children)
+    if op == 'Gamma':
+        argument = _compile_value(args[0], z)
+        return lambda p: special.loggamma(_at(argument, p))
+    if op == 'Power':
+        exponent = _compile_value(args[1], z)
+        if args[0][0] == 'Gamma':
+            argument = _compile_value(args[0][1], z)
+            if callable(argument):
+                return lambda p: _at(exponent, p)*special.loggamma(argument(p))
+            fixed = special.loggamma(argument)
+            return lambda p: _at(exponent, p)*fixed
+        base = _compile_value(args[0], z)
+        return lambda p: _at(exponent, p)*np.log(_at(base, p))
+    value = _compile_value(tree, z)
+    return lambda p: np.log(_at(value, p))
+
+
 def importance_matrix(data, parameters):
     """A source-only Gamma Hessian; it neither moves contours nor uses predictions."""
     ctr = np.asarray(data['contour'])
@@ -214,8 +285,10 @@ def highfold_check(data):
                         ts = np.tan(angles)@matrix.T
                         log_weight = log_det-n*np.log(2)-2*np.sum(np.log(np.cos(angles)), axis=1)
                         z = [data['contour'][j]+1j*ts[:, j] for j in range(n)]
+                        # the parameter-free subtrees once per batch, for every parameter point
+                        compiled = compile_log(data['ast'], z)
                         for i, record in enumerate(records):
-                            total[i] += np.exp(log_evaluate(data['ast'], z, record['parameters'])+log_weight).sum()
+                            total[i] += np.exp(_at(compiled, record['parameters'])+log_weight).sum()
                     estimates.append(total/2**power)
                 estimates = np.asarray(estimates)
                 source_samples[key] = np.stack((estimates.real, estimates.imag), axis=-1).tolist()

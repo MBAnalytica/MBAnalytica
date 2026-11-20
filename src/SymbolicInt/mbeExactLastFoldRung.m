@@ -198,8 +198,15 @@ polyIntPoly[q_,g_G]:=Module[{cl=CoefficientList[q,xv]},Sum[If[cl[[j+1]]===0,0,po
    G[x] to 1, so the call arrives as polyIntPoly[q,1]; it is the plain polynomial primitive.  Without this rule the call
    stayed unevaluated in the primitive and the derivative gate refused the job (NUMERIC_FAILED: MB6u, 4 October). *)
 polyIntPoly[q_,1]:=Module[{cl=CoefficientList[q,xv]},Sum[cl[[j+1]] xv^(j+1)/(j+1),{j,0,Length[cl]-1}]];
+(* every fibration has a registry of its own, but the placeholders lfSq<n> and lfRoot<n> are numbered on across the
+   fibrations of a kernel, so that the placeholders of two fibrations never share a name; an expression that still
+   carries placeholders, of this registry or another, is refused.  The reflected half integrated the expression of the
+   first fibration, whose placeholders the reset registry gave to the new radicals: Sqrt[u]/(1 + x^2 + u) became
+   Sqrt[-1 - u]/(1 + (1 - x)^2 + u) and returned LASTFOLD_DONE with 0.204 + 0.305 I at u = 1/3 instead of 0.357
+   (review of f57501b) *)
 mbeLastFoldFibrate[S_,x_Symbol,bp_]:=Module[{Sfib,S1},
-  rootReg=<||>;rootBack={};rootCounter=0;fibCache=<||>;basepoint=bp;xv=x;refusal=None;sqReg=<||>;sqBack={};sqCounter=0;fibProgress=0;fibT0=0;
+  If[!FreeQ[S,_Symbol?(StringStartsQ[SymbolName[#],"lfRoot"|"lfSq"]&)],Return[<|"Status"->"FIB_STALE_PLACEHOLDER"|>]];
+  rootReg=<||>;rootBack={};fibCache=<||>;basepoint=bp;xv=x;refusal=None;sqReg=<||>;sqBack={};fibProgress=0;fibT0=0;
   DownValues[sqSym]=Select[DownValues[sqSym],FreeQ[First[#],HoldPattern[sqSym[_?(!MatchQ[#,_Pattern]&)]]]&];   (* the memo of the previous fibration is cleared with its registry *)
   S1=algebraize[S];
   Sfib=Catch[collectWords[fib[S1]],lastfold];
@@ -387,7 +394,7 @@ mbeLastFoldCertificate[job_Association]:=Module[{f=ToExpression[job["request"]["
 (* ---- the rung ---- *)
 Options[mbeExactLastFold]={"Order"->Automatic,"Engine"->Automatic,"TestPoint"->1/3,"Basepoint"->Automatic,
   "OutSuffix"->"","RequestsFile"->Automatic,"Write"->True,"CrossCheck"->False,"EngineSeconds"->2400,"Log"->Print,"RequireCertificate"->True,"SplitAtHalf"->False};
-mbeExactLastFold[gdir_String,jid_String,OptionsPattern[]]:=Module[{log=OptionValue["Log"],reqFile,req,job,order,xName,x,head,st,S0,SNative,fb,Sfib,rb,cands,u0,gnum,gnumAny,gate1,co,ig,value,vnum,cc,rec,file,t0,tf,cert,certified,extraGnums},
+mbeExactLastFold[gdir_String,jid_String,OptionsPattern[]]:=Module[{log=OptionValue["Log"],reqFile,req,job,order,xName,x,head,st,S0,SNative,fb,Sfib,rb,rbFirst=None,cands,u0,gnum,gnumAny,gate1,co,ig,value,vnum,cc,rec,file,t0,tf,cert,certified,extraGnums},
   reqFile=If[OptionValue["RequestsFile"]===Automatic,gdir<>"/requests.json",OptionValue["RequestsFile"]];
   req=Import[reqFile,"RawJSON"];If[!KeyExistsQ[req,"jobs"],req=<|"jobs"->{req}|>];job=SelectFirst[req["jobs"],#["id"]===jid&];
   If[!AssociationQ[job],Return[<|"Status"->"NO_SUCH_JOB"|>]];
@@ -446,7 +453,9 @@ mbeExactLastFold[gdir_String,jid_String,OptionsPattern[]]:=Module[{log=OptionVal
       log["SPLIT_AT ",sp,": reflected fibration for the [",sp,",1] half"];
       igA=Block[{endpointCertified=certified,endpointExtraGnums=extraGnums},mbeLastFoldIntegrateHalf[Sfib,rb,x,gnumAny]];
       If[igA["Status"]=!="ok",log["HALF_A ",igA["Status"]," ",Lookup[igA,"ZeroWordCoefficient",Lookup[igA,"Residual",""]]," numeric failure: ",lastNumericFailure];Return[Join[KeyDrop[igA,"Primitive"],<|"Stage1"->KeyDrop[st,"S"]|>]]];
-      SR=Expand[S0/.x->1-x];SR=SR/.G[ws__,1]:>G[Sequence@@(Together/@{ws}),1];
+      (* the untouched native expression is reflected: S0 carries the placeholders of the first fibration *)
+      rbFirst=backRules[];
+      SR=Expand[SNative/.x->1-x];SR=SR/.G[ws__,1]:>G[Sequence@@(Together/@{ws}),1];
       splitPoint=1-sp;   (* the reflected half runs over y in [0,1-sp] *)
       fbR=mbeLastFoldFibrate[SR,x,(1-sp)/2];
       If[fbR["Status"]=!="ok",log["HALF_B_FIB ",fbR["Status"]];Return[<|"Status"->fbR["Status"],"Stage1"->KeyDrop[st,"S"]|>]];
@@ -458,7 +467,8 @@ mbeExactLastFold[gdir_String,jid_String,OptionsPattern[]]:=Module[{log=OptionVal
   If[ig["Status"]=!="ok",log[ig["Status"]," ",Lookup[ig,"RegulatorCoefficients",Lookup[ig,"ZeroWordCoefficient",""]]," ",lastNumericFailure];Return[Join[KeyDrop[ig,"Primitive"],<|"Stage1"->KeyDrop[st,"S"]|>]]];
   log["PIECE 1 regulator coefficients ",N[ig["RegulatorCoefficients"],10]];
   value=ig["Value"];
-  rb=backRules[];
+  (* the expressions of the first fibration are read with its own rules, also after the reflected fibration *)
+  rb=If[rbFirst===None,backRules[],rbFirst];
   Module[{u1=pickTestPoint[{S0,Sfib,ig["Primitive"]},rb,x,cands]},If[u1=!=None&&u1=!=u0,u0=u1;gnum=makeGnum[u0];log["TESTPOINT after integration u0 = ",u0]]];
   vnum=gnumAny[value];gnum=makeGnum[u0];
   log["VALUE u=",u0," ",vnum];

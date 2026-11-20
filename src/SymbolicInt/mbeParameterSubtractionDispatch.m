@@ -3,6 +3,8 @@ BeginPackage["MBParameterSubtraction`"];
 PSExpand::usage="PSExpand[f,eps,contract,lo,hi,seconds,cache] evaluates the parameter Subtraction ladder.";
 Begin["`Private`"];
 truncate[f_,ep_,lo_,hi_]:=Total@Table[Coefficient[Expand[f],ep,k]ep^k,{k,lo,hi}];
+(* the lowest power of the regulator in a Laurent polynomial (0 for an expression free of it, Infinity for zero) *)
+lowOrder[f_,ep_]:=Module[{w},-Exponent[Expand[f]/.ep->1/w,w]];
 
 towerTerm[term_,ep_,lo_,hi_,pars_,seconds_,cache_]:=Module[
  {vars=Keys[term[[2,2]]],scale,bare,cl,blocks,out,pref,lead,ex},
@@ -19,7 +21,12 @@ towerTerm[term_,ep_,lo_,hi_,pars_,seconds_,cache_]:=Module[
  out=PSGammaSeries[scale cl["Others"],ep,hi];If[FailureQ[out],Return[out,Module]];
  Do[ex=b["PFQ"]/.blocks;
  If[!FreeQ[ex,_HypergeometricPFQ|_Hypergeometric2F1|_HypExp`HypExp],Return[refuse["Unexpanded tower block"],Module]];
- pref=PSGammaSeries[scale b["Pref"],ep,hi];If[FailureQ[pref],Return[pref,Module]];
+ (* the expansion of a block can start below eps^0 (a lower parameter regulated by eps gives a pole), and its prefactor
+    is then expanded that much further: it was expanded to eps^hi only, so that its eps^(hi+k) terms times the 1/eps^k of
+    the block were missing at the top order.  3F2({-1 + e, -1 + 3 e, -4 + 5 e}; {e, -2 + 4 e}; -1) = -2/e + 17/2 + ...
+    lost its share of eps^hi, and the CosmoTreeMB light-split records with a delta^-2 pole were wrong at exactly the
+    highest requested order (bug report of 2026-11-17) *)
+ pref=PSGammaSeries[scale b["Pref"],ep,hi-Min[0,lowOrder[ex,ep]]];If[FailureQ[pref],Return[pref,Module]];
  out+=pref ex,{b,cl["Blocks"]}];
  <|"Expression"->truncate[Normal[out],ep,lo,hi],"Class"->"ExternalFactorExactTower",
  "Closure"->cl,"BlockExpansions"->blocks,"ExternalFactor"->scale|>];

@@ -134,7 +134,7 @@ Module[{dv, pos, sym, n},
     {blocks = {}, others = 0, rank = 0, work = 0, bad = False, reason = ""},
     Do[
       If[p["Type"] === "Tower",
-        Module[{d = p["Data"], F, pfqs, pref, rest, cq, lead, exc0, thr, dep},
+        Module[{d = p["Data"], F, pfqs, pref, rest, cq, lead, exc0, thr, dep, poles},
           pref = d["Pref"];
           (* the normal form may be auto-evaluated by Mathematica (contiguous relations) into an expression that is
              LINEAR in other pFq's with rational prefactors carrying eps-poles: every inner pFq q becomes a block with
@@ -153,6 +153,15 @@ Module[{dv, pos, sym, n},
               cq = Coefficient[F, q];
               If[! FreeQ[cq, HypergeometricPFQ], bad = True; reason = "non-linear hypergeometric normal form"];
               lead = Global`oftLeadOrder[pref cq, eps, ordMax];
+              (* every lower parameter at a nonpositive integer, and a marginal excess at unit argument, can give the
+                 block a pole, so that a prefactor vanishing beyond the order can still reach it (the Abel and Mellin
+                 towers count these poles the same way).  Such a block was dropped; the closure is refused instead, and
+                 the closers that follow take the residue (2026-11-19, with the top-order fix of the parameter towers) *)
+              poles = Count[q[[2]], b0_ /; With[{v0 = b0 /. eps -> 0}, IntegerQ[v0] && v0 <= 0]] +
+                If[q[[3]] === 1 && TrueQ[Simplify[(Total[q[[2]]] - Total[q[[1]]]) /. eps -> 0] == 0], 1, 0];
+              If[lead === Infinity && poles > 0 && With[{deep = Global`oftLeadOrder[pref cq, eps, ordMax + poles]},
+                  deep =!= Infinity && deep <= ordMax + poles],
+                bad = True; reason = "a vanishing prefactor of a block with a pole beyond the expansion"];
               If[lead =!= Infinity,
                 exc0 = Simplify[(Total[q[[2]]] - Total[q[[1]]]) /. eps -> 0];
                 thr = If[q[[3]] === 1, 0, -1];

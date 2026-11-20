@@ -63,6 +63,11 @@ ivfEligibleCubeQ[f_, vars_List] := Module[{syms, ps},
   If[ps =!= {} && !(TrueQ[Global`$IVFSymbolicKinematics] && NoneTrue[ps, ivfRegulatorSymbolQ]), Return[False]];
   (* symbolic exponents (x^(-ep)-type) are never in scope *)
   If[!FreeQ[f, Power[_, e_ /; !FreeQ[e, Alternatives @@ Join[vars, ps]]]], Return[False]];
+  (* every exponent is an exact rational number: the native parser reads integer powers and the rationalization takes
+     the roots, while an exponent such as 2 Pi is in neither scope.  x^(2 Pi) passed, since Pi is an allowed constant;
+     the native parser read the leading 2 of 2*hfPI, and IntVolIntegrate served the certified value 1/3 instead of
+     1/(1 + 2 Pi) (review of f57501b) *)
+  If[!FreeQ[f, Power[_, e_ /; !MatchQ[e, _Integer | _Rational]]], Return[False]];
   (* on doubt (slow factorization) let the engine decide *)
   TrueQ[Quiet@Check[TimeConstrained[ivfLetterFactorsOK[f, vars], 20, True], True]]];
 

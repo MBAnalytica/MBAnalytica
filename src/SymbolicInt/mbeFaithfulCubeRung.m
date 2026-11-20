@@ -88,13 +88,27 @@ Module[{},
      the crossed residue -- a wrong finite coefficient (66.09 for -41) with no other symptom.  eN is now chosen per
      residue: half the smallest |eps| at which the real part of any affine form (Gamma and polygamma arguments,
      rational bases) on the contour reaches an integer, capped at 1/40. *)
-  Global`fcuSafeEps[f_, zs_List, ctrR_, eps_] := Module[{forms, d = 1/40},
+  (* A real part that starts on an integer reaches the next integer at the distance 1: its bound was skipped (the distance
+     to the nearest integer is 0), so that Gamma[2 + 100 eps + z] on Re z = -1 got the probe -1/40 beyond its crossing at
+     -1/100, and the cube integrated to 5/4 instead of 1/4 (review of f57501b).  The contour values are taken exactly, and
+     the probe is checked: no affine form may reach an integer between eps = 0 and the probe *)
+  Global`fcuSafeEps[f_, zs_List, ctrR_, eps_] := Module[{forms, d = 1/40, ctrE, affine, crossesQ},
+    ctrE = ctrR /. r_Real :> Rationalize[r, 0];
     forms = DeleteDuplicates[Join[Cases[f, Gamma[a_] :> a, {0, Infinity}], Cases[f, PolyGamma[_, a_] :> a, {0, Infinity}],
       Cases[f, Power[b_, p_?Negative] /; ! FreeQ[b, Alternatives @@ zs] :> b, {0, Infinity}]]];
+    affine = Select[forms, Global`fcuAffineQ[#, zs, eps] &];
     Do[Module[{r0, k, dist},
-       r0 = Re[N[L /. ctrR /. eps -> 0, 30]]; k = Coefficient[Expand[L], eps];
-       If[k =!= 0 && NumericQ[r0], dist = Abs[r0 - Round[r0]]; If[dist > 0, d = Min[d, dist/(2 Abs[k])]]]],
-      {L, Select[forms, Global`fcuAffineQ[#, zs, eps] &]}];
+       r0 = Re[L /. ctrE /. eps -> 0]; k = Coefficient[Expand[L], eps];
+       If[k =!= 0 && NumericQ[k] && NumericQ[r0],
+         dist = Abs[r0 - Round[r0]];
+         If[dist == 0, dist = 1];
+         d = Min[d, dist/(2 Abs[k])]]],
+      {L, affine}];
+    (* the real part a at eps = 0 reaches an integer on the way to b at the probe (an integer other than a, or b itself)
+       when b > a and Floor[b] > Floor[a], or b < a and Ceiling[b] < Ceiling[a] *)
+    crossesQ[dd_] := AnyTrue[affine, Function[L, Module[{a = Re[L /. ctrE /. eps -> 0], b = Re[L /. ctrE /. eps -> -dd]},
+      NumericQ[a] && NumericQ[b] && ((b > a && Floor[b] > Floor[a]) || (b < a && Ceiling[b] < Ceiling[a]))]]];
+    Do[If[crossesQ[d], d = d/2, Break[]], {20}];
     -d];
   Global`fcuDress[f_, zs_List, ctrAll_, eN_, eps_] := Catch[Module[
     {fac, K = 1, D = 1, prefD = 1, terms, out = 0, aux = {}, reg = <||>, nd = 0, newAux, psiRaise, dd, trace = {}},

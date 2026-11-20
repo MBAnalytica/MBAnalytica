@@ -37,20 +37,21 @@ Module[{},
   Global`$orsDirectory = DirectoryName[ExpandFileName[$InputFileName]];
   Global`$orsHelperScript = FileNameJoin[{Global`$orsDirectory, "oft_residue_helper.wls"}];
 
-  (* ---- the code state: every code file of the package and both integrator binaries ---- *)
-  (* the store's own machinery (this file, oft_residue_helper.wls) decides where a value is computed, never what it is:
-     it is not part of the code state *)
-  Global`$orsCodeState = Module[{d = Global`$orsDirectory, files},
-    files = Select[Join[
-        DeleteCases[FileNames[{"mbe*.m", "mbt*.m", "MBSymbolicInt.wl", "MB.m", "MBresolve.m", "barnesroutines.m", "IntVol*.m", "intvol*.m",
-          "hf_machinery.m", "engineN*.m", "load_*.m", "configure_runtime.m", "mbe*.py"}, d], _?(StringEndsQ[#, "mbeResidueStore.m"] &)],
-        FileNames["*.m", FileNameJoin[{d, "multifold_close"}]], FileNames["*.m", FileNameJoin[{d, "intvolflint"}]],
-        FileNames["*.m", FileNameJoin[{d, "mbtools"}]], FileNames["*.m", FileNameJoin[{Global`$MBStandardVendorDir, "MB"}]],
-        {Global`$MBStandardHyperFLINTBinary, Global`$MBStandardHyperFLINTGuardedBinary}], StringQ[#] && FileExistsQ[#] &];
+  (* ---- the code state: every code file of the engine and both integrator binaries ---- *)
+  (* the files are those of the piece keys (mbtCodeFiles: the engine folder with all its subfolders, and dep/MB); its own
+     list had left out the contour validator parameter_support/contour_check.py (review of f57501b).  The store's own
+     machinery (this file, oft_residue_helper.wls) decides where a value is computed, never what it is: it is not part of
+     the code state *)
+  Global`orsCodeStateOf[d_] := Module[{files},
+    files = Select[MBAnalytica`SymbolicInt`Private`mbtCodeFiles[d],
+      ! MemberQ[{"mbeResidueStore.m", "oft_residue_helper.wls"}, FileNameTake[#]] &];
+    files = Join[files, Select[{Global`$MBStandardHyperFLINTBinary, Global`$MBStandardHyperFLINTGuardedBinary},
+      StringQ[#] && FileExistsQ[#] &]];
     (* with the identity of the dependencies (the Wolfram version, the third-party packages, the tables, the GiNaC
        shell): the code files alone let a value of another build of a dependency be served (review of e4f55bd) *)
-    Hash[{MBAnalytica`SymbolicInt`Private`mbtDependencyState[], {FileNameTake[#], FileHash[#, "SHA256"]} & /@ Sort[DeleteDuplicates[files]]},
-      "SHA256", "HexString"]];
+    Hash[{MBAnalytica`SymbolicInt`Private`mbtDependencyState[],
+      {MBAnalytica`SymbolicInt`Private`mbtRelativeName[#, d], FileHash[#, "SHA256"]} & /@ files}, "SHA256", "HexString"]];
+  Global`$orsCodeState = Global`orsCodeStateOf[Global`$orsDirectory];
 
   Global`orsRoot[] := Which[Global`$oftResidueStore === False, None,
     StringQ[Global`$oftResidueStore], Global`$oftResidueStore,

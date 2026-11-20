@@ -30,28 +30,57 @@ psPython[]:=If[StringQ[Global`$MBStandardPythonExecutable],Global`$MBStandardPyt
    Returns jobId -> the rung's result; the caller applies the exact contract and records the trace as before. *)
 psLastFoldOne[dir_String,fid_String,eng_String,es_,tl_]:=Quiet@TimeConstrained[MBExactLastFold`mbeExactLastFold[dir,fid,"Log"->(Null&),
  "Write"->True,"Engine"->eng,"EngineSeconds"->es,"RequireCertificate"->True],tl,$TimedOut];
-psLastFoldMany[dir_String,fids_List,eng_String,es_,tl_]:=Module[{res=<||>,ks={},own={},cap,nW,base=Global`$MBStandardDir,jobs,rr,ii},
+(* the workers: the caller's pool when there is one, else workers launched by this call.  Every worker takes the next job
+   from a queue in this kernel, so that a long job does not hold back the others.  Every exit, also a time limit or an
+   abort of the caller, restores the directory of every worker of the caller's pool and closes every worker that this
+   call launched: the launched workers ran on with their jobs after a time limit, and the workers of the caller's pool
+   kept the directory of the release (review of f57501b).  The caller's pool is used as before (the policy cap of new
+   subkernels leaves no room beside it, and the last folds would run one after another).  Without two workers, the jobs
+   run in this kernel *)
+psQueue={};
+psNextJob[]:=If[psQueue==={},None,With[{f=First[psQueue]},psQueue=Rest[psQueue];f]];
+psLastFoldMany[dir_String,fids_List,eng_String,es_,tl_]:=Module[{res=<||>,before,cap,nW,base=Global`$MBStandardDir,saved={}},
  If[Length[fids]>=2&&!TrueQ[Global`$psLastFoldSerial]&&StringQ[base]&&DirectoryQ[base],
-  If[Kernels[]=!={},ks=Kernels[],
-   cap=If[DownValues[Global`mbtSubkernelCapDynamic]=!={},Global`mbtSubkernelCapDynamic[],0];
-   nW=Max[0,Min[cap,Length[fids],If[IntegerQ[Global`$psLastFoldWorkers],Global`$psLastFoldWorkers,16]]];
-   If[nW>=2,Quiet[LaunchKernels[nW]];own=Kernels[];ks=own]];   (* the pool was empty: every kernel now in it is ours to close *)
-  If[ks=!={},
-   (* one round trip loads the release where needed and reports whether the rung is defined; every kernel of the pool
-      must carry it (ParallelSubmit schedules on the whole pool), else serial.  (A separate ParallelEvaluate per kernel
-      took 22 s each in the master, 4 October.) *)
-   Module[{ok=With[{d=base},Quiet@ParallelEvaluate[Off[General::shdw];SetDirectory[d];
-       If[!MemberQ[$Packages,"MBAnalytica`SymbolicInt`"]||Length[DownValues[MBExactLastFold`mbeExactLastFold]]===0,
-         Block[{$Output={}},Quiet@Get[FileNameJoin[{d,"load_standard.m"}]]]];
-       Length[DownValues[MBExactLastFold`mbeExactLastFold]]>0,ks,DistributedContexts->None]]},
-     If[!(ListQ[ok]&&Length[ok]===Length[ks]&&AllTrue[ok,TrueQ]),ks={}]]];
-  If[ks=!={},
-   jobs=Table[With[{dd=dir,f=fid,e=eng,s=es,t=tl},ParallelSubmit[{f,Quiet@TimeConstrained[MBExactLastFold`mbeExactLastFold[dd,f,"Log"->(Null&),
-     "Write"->True,"Engine"->e,"EngineSeconds"->s,"RequireCertificate"->True],t,$TimedOut]}]],{fid,fids}];
-   While[jobs=!={},{rr,ii,jobs}=WaitNext[jobs];If[ListQ[rr]&&Length[rr]===2&&StringQ[rr[[1]]],AssociateTo[res,rr[[1]]->rr[[2]]]]]];
-  If[own=!={},Quiet@CloseKernels[own]]];
+  before=Kernels[];
+  WithCleanup[
+   If[before=!={},
+    (* the directory and the depth of the directory stack of every worker of the caller, to restore them *)
+    saved=Quiet@ParallelEvaluate[{$KernelID,Directory[],Length[DirectoryStack[]]},before];
+    If[ListQ[saved]&&Length[saved]===Length[before],res=psLastFoldOnWorkers[before,base,dir,fids,eng,es,tl],saved={}],
+    cap=If[DownValues[Global`mbtSubkernelCapDynamic]=!={},Global`mbtSubkernelCapDynamic[],0];
+    nW=Max[0,Min[cap,Length[fids],If[IntegerQ[Global`$psLastFoldWorkers],Global`$psLastFoldWorkers,16]]];
+    If[nW>=2,
+     Quiet[LaunchKernels[nW]];
+     If[Length[Kernels[]]>=2,res=psLastFoldOnWorkers[Kernels[],base,dir,fids,eng,es,tl]]]],
+   (* the workers launched here, also those of a launch that an abort interrupted, are closed; the caller's get their
+      directories back *)
+   Quiet[CloseKernels[Complement[Kernels[],before]]];
+   If[saved=!={},
+    With[{map=Association[(#[[1]]->Rest[#])&/@saved]},
+     Quiet@TimeConstrained[ParallelEvaluate[With[{r=Lookup[map,$KernelID,None]},
+       If[ListQ[r],While[Length[DirectoryStack[]]>r[[2]],ResetDirectory[]];If[Directory[]=!=r[[1]],SetDirectory[r[[1]]]]]],
+       Intersection[Kernels[],before]],60]]]]];
  Do[If[!KeyExistsQ[res,fid],AssociateTo[res,fid->psLastFoldOne[dir,fid,eng,es,tl]]],{fid,fids}];
  res];
+(* one round trip loads the release on every worker and reports whether the rung is defined; then every worker takes
+   jobs from the queue until it is empty.  (A separate ParallelEvaluate per kernel took 22 s each in the master,
+   4 October.) *)
+psLastFoldOnWorkers[ks_List,base_String,dir_String,fids_List,eng_String,es_,tl_]:=Module[{ok,got},
+ ok=With[{d=base},Quiet@ParallelEvaluate[Off[General::shdw];SetDirectory[d];
+     If[!MemberQ[$Packages,"MBAnalytica`SymbolicInt`"]||Length[DownValues[MBExactLastFold`mbeExactLastFold]]===0,
+       Block[{$Output={}},Quiet@Get[FileNameJoin[{d,"load_standard.m"}]]]];
+     Length[DownValues[MBExactLastFold`mbeExactLastFold]]>0,ks,DistributedContexts->None]];
+ If[!(ListQ[ok]&&Length[ok]===Length[ks]&&AllTrue[ok,TrueQ]),Return[<||>,Module]];
+ got=WithCleanup[
+   psQueue=fids;SetSharedFunction[psNextJob];
+   With[{dd=dir,e=eng,s=es,t=tl},Quiet@ParallelEvaluate[Module[{f,out={}},
+       While[StringQ[f=psNextJob[]],
+        AppendTo[out,f->Quiet@TimeConstrained[MBExactLastFold`mbeExactLastFold[dd,f,"Log"->(Null&),
+          "Write"->True,"Engine"->e,"EngineSeconds"->s,"RequireCertificate"->True],t,$TimedOut]]];
+       out],ks,DistributedContexts->None]],
+   Quiet[UnsetShared[psNextJob]];psQueue={}];
+ If[!ListQ[got],Return[<||>,Module]];
+ Association[Cases[Flatten[got],HoldPattern[_String->_]]]];
 (* job ids of a list of rows or records, as strings (Lookup on an empty list would return Missing, not {}) *)
 psIds[l_List]:=ToString[#["id"]]&/@l;
 (* release R3.1 (4 October 2026): the key of a prepared job set (integrands, variables, cube orders), with which the
