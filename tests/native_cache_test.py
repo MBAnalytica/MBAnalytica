@@ -150,6 +150,44 @@ def main():
         out = json.loads((race/'responses.json').read_text())
         check('a won job stops its slow sibling (%.1f s)' % elapsed, elapsed < 30 and out.get('complete') is True)
 
+    # the review of f57501b: the high-fold contour check computes the parameter-free subtrees once per batch, and its
+    # log-domain arrays are identical to those of the full evaluation at every parameter point
+    contour = load(HERE.parent / 'src' / 'SymbolicInt' / 'parameter_support' / 'contour_check.py', 'contour_check')
+    import numpy as np
+    from scipy.stats import qmc
+
+    def node(op, *args):
+        return [op, *args]
+
+    def fixture(n, dependent):
+        total = node('Plus', *(node('var', j) for j in range(n)))
+        args = []
+        for j in range(n):
+            args += [node('Gamma', node('Times', node('num', -1, 0), node('var', j))), node('Gamma', node('Plus', node('num', 1, 0), node('var', j)))]
+        shifted = node('Plus', node('num', 2, 0), total, node('Times', node('num', .2, 0), node('param', 0))) if dependent else node('Plus', node('num', 2, 0), total)
+        args += [node('Gamma', shifted), node('Power', node('Gamma', node('Plus', node('num', 3, 0), total)), node('num', -1, 0))]
+        args += [node('Power', node('param', 0), node('Plus', node('var', 0), node('var', 1))),
+                 node('Power', node('param', 1), node('Plus', node('var', 2), node('var', 3)))]
+        if n == 5:
+            args += [node('Power', node('Gamma', node('Plus', node('num', 1, 0), node('var', 4))), node('Times', node('num', .5, 0), node('param', 1)))]
+        return node('Times', *args)
+
+    points = [[.25, .4], [.4, .55], [.6, .3], [.75, .65]]
+    identical = True
+    for n in (4, 5):
+        for dependent in (False, True):
+            ast = fixture(n, dependent)
+            angles = np.pi*(qmc.Sobol(n, scramble=True, seed=42700+n).random_base2(10)-.5)
+            z = [-.18+1j*np.tan(angles[:, j]) for j in range(n)]
+            compiled = contour.compile_log(ast, z)
+            for p in points:
+                identical = identical and np.array_equal(contour._at(compiled, p), contour.log_evaluate(ast, z, p))
+    check('contour check: per-batch values identical to the full evaluation', identical)
+    gamma_arg = node('Gamma', node('Plus', node('num', 2, 0), node('var', 0), node('Times', node('num', .2, 0), node('param', 0))))
+    exponent = node('Power', node('Gamma', node('var', 0)), node('param', 0))
+    check('contour check: parameters found inside Gamma arguments and exponents',
+          contour.has_param(gamma_arg) and contour.has_param(exponent) and not contour.has_param(node('Gamma', node('var', 0))))
+
     failed = [name for name, ok in results if not ok]
     if not results or failed:
         print('native cache tests FAILED: ' + (', '.join(failed) if failed else 'no test ran'))
