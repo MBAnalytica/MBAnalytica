@@ -151,14 +151,30 @@ OffPathQ[Letters_List, Argument_, Vars_List] := Module[{Positions, Conditions, P
   Return[AllTrue[Conditions, HoldsOnDomain[#, Vars] &]]];
 
 
-(* whether a function is real on the whole domain *)
+(* whether a function is real on the whole domain: the H of PolyLogTools is the harmonic polylogarithm of the same
+   letters as that of HarmonicSums, Li[{n}, {x}] is PolyLog[n, x], and an MZV of HPL is a real constant; any other
+   function is not proved real *)
 RealFunctionQ[Function1_, Vars_List] := Module[{Args},
   Args = List @@ Function1;
   Which[
-    MatchQ[Function1, _PolyLogTools`G | _HarmonicSums`H], Return[OffPathQ[Most[Args], Last[Args], Vars]],
+    MatchQ[Function1, _PolyLogTools`G | _HarmonicSums`H | _PolyLogTools`H], Return[OffPathQ[Most[Args], Last[Args], Vars]],
     MatchQ[Function1, Log[_]], Return[HoldsOnDomain[First[Args] > 0, Vars]],
     MatchQ[Function1, PolyLog[_Integer?Positive, _]], Return[HoldsOnDomain[Last[Args] <= 1, Vars]],
+    MatchQ[Function1, PolyLogTools`Li[{_Integer?Positive}, {_}]], Return[HoldsOnDomain[Args[[2, 1]] <= 1, Vars]],
+    MatchQ[Function1, _HPL`MZV], Return[True],
     True, Return[False]]];
+
+
+(* the functions whose value need not be real: the polylogarithms and logarithms of FunctionPattern, the Li and H of
+   PolyLogTools, and every other function with the head of a package or of the user, such as f[x].  ComplexExpand writes
+   out the real and imaginary parts of the functions of Mathematica, or keeps them (Im[Gamma[x]]), but reads a head that
+   it does not know as a real function: I PolyLogTools`Li[{2}, {x}] had the real part 0 for x > 1 instead of
+   -Im[Li[{2}, {x}]] = Pi Log[x] (review of f57501b).  A function that is not proved real keeps its real and imaginary
+   parts explicitly, which is exact *)
+RealPartFunctions[Expr_] := DeleteDuplicates[Join[
+  Cases[Expr, FunctionPattern | _PolyLogTools`Li | _PolyLogTools`H, {0, Infinity}],
+  Cases[Expr, F1_Symbol[___] /; Context[F1] =!= "System`" && ! MemberQ[{PolyLogTools`G, HarmonicSums`H, HPL`HPL,
+    PolyLogTools`Li, PolyLogTools`H}, F1], {0, Infinity}]]];
 
 
 (* a product of the real symbols to integer powers *)
@@ -242,7 +258,7 @@ RealPart[ConditionalExpression[Value1_, Cond_], Vars_List] := Module[{Part1},
   Return[ConditionalExpression[Part1, Cond]]];
 RealPart[Expr_, Vars_List] := Module[{Functions, Deadline, RealQ, Holders, RealHolders, ComplexHolders, ToHolders,
     FromHolders, Held, Candidate, Points, Probes},
-  Functions = DeleteDuplicates[Cases[Expr, FunctionPattern, {0, Infinity}]];
+  Functions = RealPartFunctions[Expr];
   Deadline = AbsoluteTime[] + RealPartBudget;
   RealQ = Map[ProvedRealQ[#, Vars, Deadline] &, Functions];
   Holders = Table[Symbol["MBAnalytica`Private`RealHolder" <> ToString[K]], {K, Length[Functions]}];
@@ -277,9 +293,14 @@ RealPart[Expr_, Vars_List] := Module[{Functions, Deadline, RealQ, Holders, RealH
    constants HPLs6, HPLs7a, ..., HPLs8a = zeta(5,3) of weight 8, ...), Re and Im, and rational functions of the kinematic
    variables.  What remains after the rewriting as G outside this class means that a step did not finish: an HPL that
    has no G form (HPL[{1}, 1] diverges), a symbol of a private context (HypExp`Private`HPL1, the leftover of an expansion
-   at unit argument), an unevaluated hypergeometric function or summation *)
-OutsideOutputClass[Coef_] := Module[{Atoms},
+   at unit argument), an unevaluated hypergeometric function or summation.  The symbols of the input, the kinematic
+   variables, are in the class whatever their context: a parameter of a package's private context was taken for a
+   leftover, and Gamma[-z] Gamma[1 + z] p^z with p = AuditUser`Private`x was refused by every method instead of
+   1/(1 + p) (review of f57501b) *)
+OutsideOutputClass[Coef_] := OutsideOutputClass[Coef, {}];
+OutsideOutputClass[Coef_, Allowed_List] := Module[{Atoms},
   Atoms = Cases[{Coef}, S1_Symbol :> S1, {0, Infinity}, Heads -> True];
+  Atoms = Select[Atoms, Function[S1, ! MemberQ[Allowed, HoldPattern[S1]]]];
   Return[DeleteDuplicates[Select[Atoms, Function[S1, With[{Ctx = Context[S1], Name1 = SymbolName[S1]},
     StringEndsQ[Ctx, "Private`"] ||
       (Ctx === "HPL`" && ! (Name1 === "MZV" || StringStartsQ[Name1, "HPLs"])) ||
@@ -301,7 +322,7 @@ CheckOutputClass[Coef_, Method1_String, Vars_List, Eps_] := Module[{Outside, Val
   Value1 = If[Head[Coef] === ConditionalExpression, First[Coef], Coef];
   If[Eps =!= None && ! FreeQ[Value1, Eps],
     Return[NotEvaluated[{Method1, "the coefficient still depends on the regulator"}]]];
-  Outside = OutsideOutputClass[ToGBasis[Coef, Vars]];
+  Outside = OutsideOutputClass[ToGBasis[Coef, Vars], Vars];
   If[Outside === {}, Return[Coef]];
   Return[NotEvaluated[{Method1, "functions outside the output class: " <> ToString[Take[Outside, UpTo[3]], InputForm]}]]];
 
