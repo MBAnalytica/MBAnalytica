@@ -697,7 +697,7 @@ If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
     A = MBAnalytica`SymbolicInt`Private`mbtCodeStateOf[Dir];
     With[{St = OpenAppend[FileNameJoin[{Dir, "mbeBarnesPreReduce.m"}]]}, WriteString[St, "\n(* a fix *)\n"]; Close[St]];
     B = MBAnalytica`SymbolicInt`Private`mbtCodeStateOf[Dir];
-    MBAnalytica`SymbolicInt`Private`$mbtCacheVersion === 7 && A =!= B &&
+    MBAnalytica`SymbolicInt`Private`$mbtCacheVersion === 8 && A =!= B &&
       MBAnalytica`SymbolicInt`Private`mbtFingerprintOf[A] =!= MBAnalytica`SymbolicInt`Private`mbtFingerprintOf[B] &&
       MBAnalytica`SymbolicInt`Private`mbtNativeFingerprint[] ===
         MBAnalytica`SymbolicInt`Private`mbtFingerprintOf[MBAnalytica`SymbolicInt`Private`mbtCodeState[]]]];
@@ -948,6 +948,76 @@ If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
       Num0[V_] := MBAnalytica`Private`NumericValue[Coefficient[Expand[If[Head[V] === ConditionalExpression, First[V], V]], D1, 0] /.
         {U2 -> 9/10, U3 -> 4/5, U4 -> 3/5, U5 -> 13/20}];
       NumericQ[Num0[V0]] && NumericQ[Num0[V1]] && Abs[Num0[V0] - Num0[V1]] < 10^-12 && Abs[Num0[V1] - 22.862253212445644] < 10^-9]]]];
+
+(* the review of 6aa6797 (2026-11-25) *)
+(* V1. the piece workers never load HarmonicSums: configure_runtime.m puts the RISC folder on their $Path, and the core's
+   optional HarmonicSums fast path, switched off in the main kernel only, served wrong values in the workers of an
+   installation with the summation packages: Gamma[-z] Gamma[1 + z]/(1 + z) came out as 0 instead of Log[2], and the eps^0
+   of the Gamma ratio below was dropped *)
+If[MethodQ["ExpandInt"],
+  Check1["ExpandInt: a rational factor, with the summation packages on the path of the workers",
+    MBEvaluate[Gamma[-z] Gamma[1 + z]/(1 + z), {ep, 0}, Method -> "ExpandInt"] === Log[2]];
+  Check1["ExpandInt: the eps^0 of a Gamma ratio, with the summation packages on the path of the workers",
+    Simplify[MBEvaluate[Gamma[-z] Gamma[1 + z] Gamma[1 + ep + z]/Gamma[2 + z], {ep, 1}, Method -> "ExpandInt"] -
+      (Log[2] - ep (EulerGamma Log[2] + Log[2]^2/2))] === 0]];
+(* V2. the zero integrand has the zero expansion (it gave $Failed) *)
+Check1["the zero integrand", MBEvaluate[0, {ep, 0}] === 0];
+(* V3. a polygamma function of the integration variable is refused with its own message (MBresolve finds no contours
+   for it, and the message said that the leading pole could not be determined); one free of it is a factor as any other *)
+(* the handler sees the message held: Hold keeps MBEvaluate::polygamma of the pattern from evaluating to its text *)
+Check1["a polygamma function of the integration variable is refused", Module[{Seen = False, R},
+  R = Internal`HandlerBlock[{"Message", Function[M, If[MatchQ[M, Hold[Message[MBEvaluate::polygamma, ___], _]], Seen = True]]},
+    MBEvaluate[Gamma[-z] Gamma[1 + ep + z]^2 PolyGamma[0, 1 + ep + z]/Gamma[2 + ep + z], {ep, 0}]];
+  R === $Failed && Seen]];
+If[MethodQ["SymbolicSum"],
+  Check1["a polygamma function free of the integration variable", Simplify[
+    MBEvaluate[PolyGamma[0, 1 + ep] Gamma[-z] Gamma[1 + z] x^z, {ep, 1}, Method -> "SymbolicSum"] -
+      (-EulerGamma + ep Pi^2/6)/(1 + x), 0 < x < 1] === 0]];
+(* V4. HypExp gives wrong coefficients, without its failure marker, for a hypergeometric function with an upper parameter
+   that tends to a negative half-integer and a lower parameter that tends to an integer, and puts its marker on one
+   coefficient only, with the coefficients below it set to zero; its wrapper (mbeFlagGuard.m) refuses both, and expands
+   the other blocks as before.  The integer block is compared with a Cauchy integral on a circle in the regulator *)
+If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
+  Check1["HypExp guard: a negative half-integer upper and an integer lower parameter are refused", With[{E1 = Symbol["PolyLogTools`\[Epsilon]"]},
+    HypExp`HypExp[Hypergeometric2F1[1 - 2 E1, -1/2 - 3 E1/2, -2 - 3 E1, -1/3], E1, 1] === $Failed &&
+      HypExp`HypExp[Hypergeometric2F1[-1/2 + E1/2, 1/2 + 3 E1, -2 + E1/2, -1/3], E1, 1] === $Failed &&
+      HypExp`HypExp[Hypergeometric2F1[1 - 2 E1, -3/2 + 2 E1, 1 + 2 E1, -1/3], E1, 1] === $Failed]];
+  Check1["HypExp guard: an integer block is expanded as before", With[{E1 = Symbol["PolyLogTools`\[Epsilon]"]},
+    Module[{Q = Hypergeometric2F1[1, 1 + E1, -1 + E1, -1/3], R, Pts, Vals, Ref},
+      R = HypExp`HypExp[Q, E1, 1];
+      Pts = Table[(1/40) Exp[2 Pi I J/64], {J, 0, 63}];
+      Vals = Map[N[Q /. E1 -> #, 50] &, Pts];
+      Ref = Table[Total[Vals Pts^(-K)]/64, {K, -1, 1}];
+      R =!= $Failed && FreeQ[R, HypExp`$HypExpFailed] &&
+        Max[Abs[N[Table[Coefficient[Expand[Normal[R]], E1, K], {K, -1, 1}], 30] - Ref]] < 10^-20]]]];
+(* V5. the one-fold tower of the Subtraction method with such a block: Gamma(a) Gamma(b) 2F1~(a, b; c; -x) with
+   a = -1/2 + e/2, b = 1/2 + 3 e, c = -2 + e/2 came out as 0 at e^0 (its value at x = 1/3 is -0.0144845180238645008605,
+   also from the contour integral of MB.m); now it is that value or the order is omitted *)
+If[MethodQ["Subtraction"],
+  Check1["Subtraction: a 2F1 block with a negative half-integer upper and an integer lower parameter", Module[{R},
+    R = MBEvaluate[x^z Gamma[-z] Gamma[-1/2 + ep/2 + z] Gamma[1/2 + 3 ep + z]/Gamma[-2 + ep/2 + z], {ep, 0}, Method -> "Subtraction"];
+    R === $Failed || Abs[MBAnalytica`Private`NumericValue[Coefficient[Expand[If[Head[R] === ConditionalExpression, First[R], R]], ep, 0] /.
+      x -> 1/3] + 0.0144845180238645008605] < 10^-15]]];
+(* V6. the engine runs without the subkernels of the SymbolicSum method, which carry the summation packages and their
+   rules for System symbols: after an engine call no running subkernel has HarmonicSums loaded *)
+If[MethodQ["Subtraction"] && MethodQ["SymbolicSum"],
+  Check1["no subkernel with the summation packages after an engine call", Module[{R, Left},
+    R = MBEvaluate[Gamma[-z] Gamma[1 + z] x^z, {ep, 0}, Method -> "Subtraction"];
+    Left = If[Kernels[] === {}, {}, Quiet[ParallelEvaluate[MemberQ[$Packages, "HarmonicSums`"]]]];
+    Simplify[R - 1/(1 + x), 0 < x < 1] === 0 && ListQ[Left] && ! MemberQ[Left, True]]]];
+(* V7. the Euler boundary subtraction of the Subtraction route skips the empty-contour residues, which the counter-terms of
+   its Euler cubes are to reproduce; with no counter-term their coefficients were lost (the eps^-2 and eps^-1 of a second
+   Barnes lemma came out as 0).  A convergent one-fold residue (no counter-term) next to an empty-contour residue with a
+   pole: the order of the pole is refused, not returned without it *)
+If[MethodQ["Subtraction"],
+  Check1["Subtraction route: an empty-contour residue that no counter-term reproduces is not dropped", Module[{E1, List1, R, W},
+    (* a call without kinematic variables first: the route is defined by the main body of the engine *)
+    W = MBEvaluate[Gamma[-z] Gamma[1 + z]^2/Gamma[2 + z], {ep, 0}, Method -> "Subtraction"];
+    E1 = Symbol["PolyLogTools`\[Epsilon]"];
+    List1 = {MB`MBint[Gamma[E1], {{E1 -> 0}, {}}],
+      MB`MBint[Gamma[-z] Gamma[1 + z]^2/Gamma[2 + z], {{E1 -> 0}, {z -> -1/2}}]};
+    R = Quiet[MBAnalytica`SymbolicInt`Private`mbtSubtractionRoute[List1, E1, -1, -1, 1, False, False, False]];
+    W === Log[2] && R === {$Failed}]]];
 
 Print[""];
 Failed1 = Select[TestResults, ! Last[#] &];
