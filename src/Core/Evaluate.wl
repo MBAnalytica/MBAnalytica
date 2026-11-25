@@ -618,6 +618,7 @@ RunSymbolicSum[MBInt_, MBVar_, Eps_, Lo_, Hi_, Opts_Association] := Module[{Seri
       If[TrueQ[Opts["Verbose"]], Print["  MBEvaluate: SymbolicSum: one-fold series of hypergeometric type, summed in harmonic sums"]];
       Return[OneFold]]];
   If[! LoadSymbolicSum[], Return[FailAll[Lo, Hi, "SymbolicSum", "the method could not be loaded"]]];
+  EnsureSymbolicSumKernels[];
   Series1 = Block[{$ContextPath = SymbolicSumContextPath},
     MBAnalytica`SymbolicSum`MBCH2MPL[MBInt, MBVar, {Eps, Hi},
       Verbose -> Opts["Verbose"], BarnesReduce -> Opts["BarnesReduce"], Complex -> Opts["MethodComplex"],
@@ -629,6 +630,26 @@ RunSymbolicSum[MBInt_, MBVar_, Eps_, Lo_, Hi_, Opts_Association] := Module[{Seri
   Expanded = Expand[Series1];
   Orders = Range[Lo, Hi];
   Return[Association[Map[# -> LaurentCoefficient[Expanded, Eps, #, "SymbolicSum"] &, Orders]]]];
+
+
+(* the subkernels of the SymbolicSum method before it sums: KernelCount[] of them, each with MBSymbolicSum loaded.  The
+   engine closes the subkernels with the summation packages before it runs (CloseSymbolicSumKernels), and its piece workers
+   closed every subkernel already; with no subkernel running, MBConicHulls launches two per core, and a SymbolicSum test
+   that followed an engine call started 26 subkernels (review of 6aa6797).  A subkernel without the package (one that the
+   engine launched) gets it, and LoadWorkers repeats its self-test of the parallel solver *)
+EnsureSymbolicSumKernels[] := Module[{Want, Have, Bare, Changed = False},
+  Want = KernelCount[];
+  Have = Length[Kernels[]];
+  If[Have < Want, Quiet[LaunchKernels[Want - Have]]; Changed = True];
+  If[Kernels[] === {}, Return[0]];
+  Bare = Quiet[ParallelEvaluate[Length[DownValues[MBAnalytica`SymbolicSum`Private`MBSolveOne]] === 0, Kernels[]]];
+  If[ListQ[Bare] && Length[Bare] === Length[Kernels[]] && MemberQ[Bare, True],
+    Scan[Quiet[MBAnalytica`SymbolicSum`Private`InitKernel[#]] &, Pick[Kernels[], Bare]];
+    Changed = True];
+  (* the self-test of the parallel solver only when the pool changed or has not passed it *)
+  If[Changed || ! TrueQ[MBAnalytica`SymbolicSum`Private`MBSymbolicSumParallelOk],
+    Quiet[MBAnalytica`SymbolicSum`Private`LoadWorkers[]]];
+  Return[Length[Kernels[]]]];
 
 
 (* the time an engine step may take: no limit in practice by default (10^9 s; a limit only wastes the work done when it is
@@ -652,10 +673,30 @@ EngineRegulator[MBInt_, Eps_] := Module[{PltEps},
   Return[If[Eps === PltEps || FreeQ[MBInt, PltEps], PltEps, MBAnalytica`Private`\[Epsilon]]]];
 
 
+(* the subkernels of the SymbolicSum method carry HarmonicSums, Sigma and EvaluateMultiSums, whose rules for System
+   symbols (95 for D, 12 for Series, ...) change the engine: WithoutSymbolicSumRules sets them aside in this kernel only.
+   MBSymbolicSum.wl loads these packages into every subkernel as it loads, which in an installation with the summation
+   packages is before the engine, and the faithful cubes, the HypExp blocks of the one-fold towers and the last folds of
+   the parameter Subtraction ladder reuse the subkernels that run.  Those subkernels are closed before the engine runs
+   (review of 6aa6797), as the piece workers of the engine closed every subkernel already; SymbolicSum launches its own
+   again before it sums (EnsureSymbolicSumKernels) *)
+CloseSymbolicSumKernels[] := Module[{Ks, Marks},
+  Ks = Kernels[];
+  If[Ks === {}, Return[0]];
+  Marks = Quiet[ParallelEvaluate[MemberQ[$Packages, "HarmonicSums`"] || MemberQ[$Packages, "MBAnalytica`SymbolicSum`"], Ks]];
+  If[! ListQ[Marks] || Length[Marks] =!= Length[Ks],
+    Quiet[CloseKernels[Ks]];
+    Return[Length[Ks]]];
+  Ks = Pick[Ks, Map[TrueQ, Marks]];
+  If[Ks =!= {}, Quiet[CloseKernels[Ks]]];
+  Return[Length[Ks]]];
+
+
 (* the MBSymbolicInt engine: one call for the whole range; when a piece was ledgered, the orders are re-run one by one so
    that exactly the open orders are reported *)
 EngineCall[MBInt_, Kinematics_List, Eps_, Lo_, Hi_, Route_String, Opts_Association] := Module[
   {Reg, Integrand, Options1, Result, Ledger, Exact, Census, Budget},
+  CloseSymbolicSumKernels[];
   Reg = EngineRegulator[MBInt, Eps];
   Integrand = MBInt /. Eps -> Reg;
   Options1 = {"EpsOrderMin" -> Lo, "EpsOrderMax" -> Hi, "Route" -> Route, "Verbose" -> TrueQ[Opts["Verbose"]],
@@ -788,6 +829,8 @@ MBEvaluate::bases = "No real values of the kinematic variables make every base `
 ParameterAssumptions -> cond gives the region in which to evaluate it.";
 MBEvaluate::open = "No method evaluated the coefficient(s) of `1`, which are omitted from the result (`2`).";
 MBEvaluate::kernels = "$KernelLaunch = `1` is not a positive number of subkernels; one subkernel is used.";
+MBEvaluate::polygamma = "The integrand contains polygamma functions of the integration variables, such as `1`, for which \
+MBresolve finds no contours. Polygamma functions are allowed only in factors free of the integration variables.";
 
 
 MBEvaluate[MBInt_, {Eps_Symbol, Ord_Integer}, Opts : OptionsPattern[]] :=
@@ -878,9 +921,16 @@ Options[MBEvaluatePrivate] = {Method -> Automatic, Verbose -> False, BarnesReduc
   ParameterAssumptions -> True};
 
 
+(* the polygamma functions of the integration variables in an integrand *)
+IntegrationPolygammas[MBInt_, Eps_] := Module[{Ints},
+  Ints = IntegrationVariables[MBInt, Eps];
+  If[Ints === {}, Return[{}]];
+  Return[Cases[{MBInt}, PolyGamma[_, A_] /; ! FreeQ[A, Alternatives @@ Ints], {0, Infinity}]]];
+
+
 MBEvaluatePrivate[MBInt_, MBVar_, {Eps_Symbol, Ord_Integer}, OptionsPattern[]] := Module[
   {Method1, Settings, Methods, Kinematics, Lo, Coefficients, OpenKeys, Got, Finished, OpenOrders, Evaluated, Domains,
-   MethodInt, Validity, RealDomain, Result, Split, Prefactor, MBInt1, BranchInput},
+   MethodInt, Validity, RealDomain, Result, Split, Prefactor, MBInt1, BranchInput, Psi},
   Method1 = OptionValue[Method];
   If[! MemberQ[{Automatic, "SymbolicSum", "ExpandInt", "Subtraction"}, Method1],
     Message[MBEvaluate::method, Method1];
@@ -892,6 +942,17 @@ MBEvaluatePrivate[MBInt_, MBVar_, {Eps_Symbol, Ord_Integer}, OptionsPattern[]] :
   If[Methods === {}, Message[MBEvaluate::none]; Return[$Failed]];
   If[Method1 =!= Automatic && ! MemberQ[$MBAnalyticaMethods, Method1],
     Message[MBEvaluate::unavailable, Method1];
+    Return[$Failed]];
+  (* the zero integrand has the zero expansion: MBresolve finds no contour for it, and the call returned $Failed with the
+     message that the leading pole could not be determined (review of 6aa6797) *)
+  If[MBInt === 0, Return[0]];
+  (* MBresolve returns False for every integrand with a polygamma function of the integration variables, also when no
+     contour has to be shifted (Gamma[-z] Gamma[1 + ep + z]^2 PolyGamma[0, 1 + ep + z]/Gamma[2 + ep + z]), so every
+     method refused it with the message that the leading pole could not be determined (review of 6aa6797).  A polygamma
+     function free of the integration variables, a factor of the integrand, is resolved as any other *)
+  Psi = IntegrationPolygammas[MBInt, Eps];
+  If[Psi =!= {},
+    Message[MBEvaluate::polygamma, First[Psi] /. MBEvaluateBackRules];
     Return[$Failed]];
   Kinematics = KinematicVariables[MBInt, MBVar, Eps];
   Say[Settings["Verbose"], "MBEvaluate: methods ", Methods, ", kinematic variables ",
