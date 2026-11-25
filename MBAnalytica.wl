@@ -33,7 +33,8 @@ BeginPackage["MBAnalytica`"];
 MBEvaluate::usage =
 "MBEvaluate[MBInt, {Eps, Ord}] returns the expansion of the Mellin-Barnes integral MBInt in Eps, from its \
 leading pole through the order Eps^Ord, in terms of multiple polylogarithms G, Log, Zeta and Pi.\n\n\
-MBInt  - the MB integrand, built from Gamma and PolyGamma functions and powers of the kinematic variables\n\
+MBInt  - the MB integrand, built from Gamma functions and powers of the kinematic variables (polygamma functions only \
+in factors free of the integration variables)\n\
 Eps    - the dimensional regulator appearing in MBInt\n\
 Ord    - the deepest order of Eps to be evaluated\n\n\
 The integration variables are the variables inside the Gamma and PolyGamma functions and the kinematic variables \
