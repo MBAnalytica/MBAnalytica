@@ -1,7 +1,9 @@
 (* Derived-data bank for exact hypergeometric expansions, independent of the MB target.  Normalize only the
    regulator and an optional radial variable.  Persist each completed block before the next expensive block;
    a later timeout therefore does not erase earlier work.  Deeper expansions may supply exact prefixes. *)
-hbbSchema = "20260911b";
+(* 20261125a: the expansions with the failure marker of HypExp, and those of the class that HypExp does not expand
+   reliably (mbeFlagGuard.m), are no longer kept (review of 6aa6797) *)
+hbbSchema = "20261125a";
 hbbSettings[] := {HPL`$HPLAnalyticContinuationSign, HPL`$HPLAutoConvertToKnownFunctions,
   HPL`$HPLAutoReduceToMinimalSet, HPL`$HPLAutoProductExpand, HPL`$HPLAutoLogExtract,
   HPL`$HPLAutoConvertToSimplerArgument};
@@ -10,7 +12,7 @@ hbbEngine[] := hbbEngine[] = {$Version, Table[With[{ff = Quiet@FindFile[pkg]},
 hbbExactQ[ee_] := MBAnalytica`SymbolicInt`Private`mbtInexactNumberFreeQ[ee] &&
   FreeQ[ee, $Failed | $Aborted | _Missing | _Failure | _Association | Indeterminate | ComplexInfinity | _DirectedInfinity | _ConditionalExpression |
     _Piecewise | _Integrate | _NIntegrate | _Limit | _Series | _SeriesCoefficient |
-    HypergeometricPFQ | Hypergeometric2F1 | HypExp`HypExp];
+    HypergeometricPFQ | Hypergeometric2F1 | HypExp`HypExp | HypExp`$HypExpFailed];
 hbbRequest[qq_, ep_, radial_] := qq /. Join[{ep -> HypExpBlockBank`epsilon},
   If[Head[radial] === Symbol && radial =!= None, {radial -> HypExpBlockBank`argument}, {}]];
 hbbRestore[ee_, ep_, radial_] := ee /. Join[{HypExpBlockBank`epsilon -> ep},

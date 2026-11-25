@@ -515,7 +515,15 @@ mbeHSCandidateFiles[] := Module[{pkgDir, pltRoot, found},
       FileNameJoin[{pltRoot, "risc", "HarmonicSums", "HarmonicSums.m"}]],
     found}, StringQ]];
 
-mbeLoadHarmonicSums[] := If[!TrueQ[$mbeHSLoaded],
+(* the release never loads HarmonicSums into the engine, in any kernel: its optional one-fold fast path in
+   mbtCachedMBSymbolicInt and the closers that need its tables are off, and every piece goes through the rungs, IntVol and
+   IntVolFLINT.  load_standard.m switched it off in the main kernel only.  The piece workers load this file directly, and
+   configure_runtime.m puts the RISC folder on their $Path, so the workers of a full installation loaded HarmonicSums and
+   its fast path served wrong values: ExpandInt gave 0 for Gamma[-z] Gamma[1 + z]/(1 + z) = Log[2], dropped the eps^0 of
+   Gamma[-z] Gamma[1 + z] Gamma[1 + eps + z]/Gamma[2 + z] and the eps^1 of a second Barnes lemma, while the same calls
+   without the RISC packages were exact (review of 6aa6797).  The former loader is kept below, unused, for development *)
+mbeLoadHarmonicSums[] := $Failed;
+mbeLoadHarmonicSumsDevelop[] := If[!TrueQ[$mbeHSLoaded],
   Module[{candidates, packageFile, loadResult, ok},
     candidates = mbeHSCandidateFiles[];
     packageFile = SelectFirst[candidates, FileExistsQ,
@@ -646,8 +654,9 @@ $mbtFailedPieces = {};
    the complete Newton expansion of the Barnes polynomials (reviews of 07d9877, 5045340 and c51fb0a); v7 (2026-11-19) every
    value computed before the poles of the one-fold closer were read at eps = 0, the safe probes of the faithful cubes,
    the proved signs of Abs, the exact exponents of the native parser and the reflected last folds of the untouched
-   source (review of f57501b). *)
-$mbtCacheVersion = 7;
+   source (review of f57501b); v8 (2026-11-25) every value that a piece worker computed with HarmonicSums loaded, and
+   every value with a HypExp block of the class that HypExp does not expand reliably (review of 6aa6797). *)
+$mbtCacheVersion = 8;
 (* the SHA-256 hashes of the native integrators (the plain and the guarded HyperFLINT), the dependencies and the code of
    the engine are part of every piece key, so that a value computed by another build of the integrators, of a dependency
    or of the engine itself is never reused (2026-11-09).  The keys of the pieces named the integrators and the
@@ -6747,6 +6756,22 @@ MBresolveToMPL[mbIntegrand_, eps_Symbol,
       phaseList = MBAnalytica`SymbolicInt`Private`mbtGroupedOneFoldPhaseCorrection[
         resList0, eps2, ordMin2, ordMax2, rangeLen2, verbose2];
       acc += phaseList];
+    (* the empty-contour residues are skipped above, since the counter-terms of the Euler cubes reproduce them (the
+       single-boundary subtraction identity of MBpilot12/MBpilot13).  With no counter-term nothing reproduces them, and
+       their coefficients were lost: the eps^-2 and eps^-1 of the second Barnes lemma Gamma[3/2 - e - z] Gamma[-1 - e/2 - z]
+       Gamma[1 - 3 e + z] Gamma[-1 - 2 e + z] Gamma[2 - 2 e + z]/Gamma[5/2 - 17 e/2 + z], which come from its three
+       empty-contour residues alone (3/35 and -0.3829), came out as 0 when the one-fold tower closure had refused its
+       one-fold residue (review of 6aa6797).  An order to which an empty-contour residue contributes is then refused *)
+    If[nctrTot === 0 && AnyTrue[resList0, #[[2, 2]] === {} &],
+      Module[{emptyCoefs},
+        emptyCoefs = Quiet @ Table[Coefficient[Normal @ Series[Total[Select[resList0, #[[2, 2]] === {} &][[All, 1]]],
+            {eps2, 0, ordMax2}], eps2, kE], {kE, ordMin2, ordMax2}];
+        If[! ListQ[emptyCoefs] || Length[emptyCoefs] =!= rangeLen2,
+          acc = ConstantArray[$Failed, rangeLen2],
+          acc = MapThread[If[TrueQ[PossibleZeroQ[#2]], #1, $Failed] &, {acc, emptyCoefs}]];
+        If[verbose2 && MemberQ[acc, $Failed],
+          Print["  Subtraction route: empty-contour residues contribute and no counter-term reproduces them; ",
+            "those orders are refused"]]]];
     If[verbose2,
       Print["  Subtraction route counter-terms: ", nctrTot,
         If[MBAnalytica`SymbolicInt`Private`$mbeHeppSectorCount > 0,

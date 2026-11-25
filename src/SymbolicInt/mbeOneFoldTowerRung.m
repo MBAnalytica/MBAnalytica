@@ -264,8 +264,10 @@ Module[{dv, pos, sym, n},
           Global`hbbExpand[j[[1]], eps, j[[2]], Global`$oftHypExpBudget],
           Module[{tt = AbsoluteTiming[Quiet@TimeConstrained[HypExp`HypExp[j[[1]], eps, j[[2]]], Global`$oftHypExpBudget, $Failed]]},
             <|"Seconds" -> tt[[1]], "Expansion" -> tt[[2]]|>]], {j, jobs}]];
+    (* the failure marker of HypExp anywhere refuses the whole block: the coefficients below a marked one come out as
+       zero (review of 6aa6797) *)
     bad = Select[Keys[res], (res[#]["Expansion"] === $Failed || res[#]["Expansion"] === $Aborted ||
-       ! FreeQ[res[#]["Expansion"], HypergeometricPFQ | HypExp`HypExp]) &];
+       ! FreeQ[res[#]["Expansion"], HypergeometricPFQ | HypExp`HypExp | HypExp`$HypExpFailed]) &];
     Global`$oftLastRun["Blocks"] = Table[<|"PFQ" -> k, "Depth" -> need[k], "Seconds" -> res[k]["Seconds"],
        "Expanded" -> ! MemberQ[bad, k]|>, {k, Keys[res]}];
     If[bad =!= {},

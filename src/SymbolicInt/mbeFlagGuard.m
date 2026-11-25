@@ -80,10 +80,81 @@ Global`mbeFlagGuardWrap[f_Symbol] := If[DownValues[f] === {} || TrueQ[Global`mbe
      If[prot, Protect[f]]];
    True];
 
+(* HypExp is not reliable for a hypergeometric function with an upper parameter that tends to a negative half-integer
+   (in general a negative number that is no integer) and a lower parameter that tends to an integer.  Of 96 random 2F1
+   blocks at the argument -1/3 over the integer parts {-1, 0, 1, 2} x {-3/2, -1/2, 1/2, 3/2} x {-1, 0, 1, 2, 1/2, -1/2} it
+   gave wrong coefficients, without its failure marker, for 28 of the 32 blocks of this class and for none outside it.  In
+   the one-fold towers of the Subtraction method, 2F1(1 - 2e, -1/2 - 3e/2; -2 - 3e; -x) had 0.954 instead of 0.915 as its
+   coefficient of e^0 at x = 1/3, which made the e^1 of Gamma[-z] Gamma[1 - 2 e + z] Gamma[-1/2 - 3 e/2 + z] x^z/
+   Gamma[-2 - 3 e + z] wrong, and 2F1(-1/2 + e/2, 1/2 + 3 e; -2 + e/2; -x) lost its pole, with the failure marker on the
+   coefficient of e^0 only: the missing pole met a prefactor that vanishes with e, and the e^0 of the integral came out
+   as 0 (review of 6aa6797).  At the argument 1 the same class can be right: 2F1(-5/2 - 3e, -3/2 - 5e/2; -1 - 3e/2; 1)
+   was expanded exactly, and the second Barnes lemmas that need it were evaluated.
+   The wrapper therefore refuses every expansion that carries the failure marker anywhere (the coefficients below a
+   marked one come out as zero), and an expansion of a function of this class, or one with an upper parameter equal to a
+   lower one, unless its coefficients agree with a Cauchy integral on a circle in the regulator, at two exact values of
+   any other symbol (1/3 and 2/7, then 1/7 and 3/11).  A function of this class that cannot be checked (a divergent sum
+   at the argument 1, a value that is no number) is refused.  The refusal is $Failed, which every caller treats as a block
+   it could not expand *)
+Global`mbeHypExpParameters[expr_] := Join[
+   Cases[{expr}, HypergeometricPFQ[n_List, d_List, z_] :> {n, d, z}, {0, Infinity}],
+   Cases[{expr}, Hypergeometric2F1[a_, b_, c_, z_] :> {{a, b}, {c}, z}, {0, Infinity}]];
+Global`mbeHypExpUnreliableQ[expr_, ep_] := AnyTrue[Global`mbeHypExpParameters[expr], Function[nd,
+   Module[{n0 = nd[[1]] /. ep -> 0, d0 = nd[[2]] /. ep -> 0},
+     (AnyTrue[n0, NumericQ[#] && TrueQ[# < 0] && ! IntegerQ[#] &] && AnyTrue[d0, IntegerQ]) ||
+       IntersectingQ[Expand[nd[[1]]], Expand[nd[[2]]]]]]];
+(* the radius of the circle: a quarter of the distance to the nearest other singularity in ep of the lower parameters
+   (poles at nonpositive integers) and, at the argument 1, to the boundary of convergence; None when the sum at the
+   argument 1 does not converge at ep = 0 *)
+Global`mbeHypExpRadius[pars_List, ep_] := Module[{dist = {1/10}, ok = True},
+   Do[Module[{den = pd[[2]], num = pd[[1]], z0 = pd[[3]], exc, e0, k},
+       Do[With[{c0 = d /. ep -> 0, kk = Coefficient[Expand[d], ep]},
+           If[NumericQ[c0] && NumericQ[kk] && kk != 0,
+             AppendTo[dist, Min[Map[If[# == 0, Infinity, Abs[#]] &, Table[(-n - c0)/kk, {n, 0, 12}]]]]]], {d, den}];
+       If[TrueQ[z0 == 1],
+         exc = Expand[Total[den] - Total[num]]; e0 = exc /. ep -> 0; k = Coefficient[exc, ep];
+         Which[! NumericQ[e0] || ! TrueQ[e0 > 0], ok = False,
+           NumericQ[k] && k != 0, AppendTo[dist, e0/Abs[k]]]]],
+     {pd, pars}];
+   If[ok, Min[dist]/4, None]];
+(* True when the expansion agrees with the Cauchy integral at both points, False when it disagrees, None when no check
+   is possible *)
+Global`mbeHypExpCheck[expr_, ep_, res_, depth_Integer] := Catch[Module[{syms, points, verdicts},
+   syms = Complement[Cases[{expr}, s_Symbol /; Context[s] =!= "System`", {0, Infinity}], {ep}];
+   points = If[syms === {}, {{}}, {Thread[syms -> Take[Join[{1/3, 2/7}, Range[Length[syms]]/(5 Length[syms] + 3)], Length[syms]]],
+     Thread[syms -> Take[Join[{1/7, 3/11}, Range[Length[syms]]/(7 Length[syms] + 2)], Length[syms]]]}];
+   verdicts = Map[Function[pt, Module[{e1 = expr /. pt, r1 = Expand[Normal[res] /. pt], rad, nodes, vals, refc, got},
+       rad = Global`mbeHypExpRadius[Global`mbeHypExpParameters[e1], ep];
+       If[rad === None, Throw[None, "mbeHypExpCheck"]];
+       nodes = Table[rad Exp[2 Pi I j/64], {j, 0, 63}];
+       vals = Quiet[Map[N[e1 /. ep -> #, 60] &, nodes]];
+       If[! VectorQ[vals, NumberQ], Throw[None, "mbeHypExpCheck"]];
+       refc = Table[Total[vals nodes^(-k)]/64, {k, -6, depth}];
+       got = Quiet[Table[N[Coefficient[r1, ep, k], 40], {k, -6, depth}]];
+       If[! VectorQ[got, NumberQ], Throw[None, "mbeHypExpCheck"]];
+       TrueQ[Max[Abs[got - refc]] <= 10^-12 Max[1, Max[Abs[refc]]]]]], points];
+   AllTrue[verdicts, TrueQ]], "mbeHypExpCheck"];
+Global`mbeHypExpWrapReliability[] := If[DownValues[HypExp`HypExp] === {} || TrueQ[Global`$mbeHypExpReliabilityWrapped], False,
+   Global`$mbeHypExpReliabilityWrapped = True;
+   With[{prot = MemberQ[Attributes[HypExp`HypExp], Protected]},
+     If[prot, Unprotect[HypExp`HypExp]];
+     DownValues[HypExp`HypExp] = Prepend[DownValues[HypExp`HypExp],
+       HoldPattern[HypExp`HypExp[expr_, ep_, rest___]] :> Block[{Global`$mbeHypExpReliabilityInside = True},
+         With[{r = HypExp`HypExp[expr, ep, rest]},
+           Which[
+             ! FreeQ[r, HypExp`$HypExpFailed], $Failed,
+             Global`mbeHypExpUnreliableQ[expr, ep] && ! MatchQ[{rest}, {_Integer}], $Failed,
+             Global`mbeHypExpUnreliableQ[expr, ep] && ! TrueQ[Quiet[Global`mbeHypExpCheck[expr, ep, r, rest]]], $Failed,
+             True, r]]] /;
+         ! TrueQ[Global`$mbeHypExpReliabilityInside]];
+     If[prot, Protect[HypExp`HypExp]]];
+   True];
+
 (* wraps what is loaded; takes the reference values the first time, and again when HypExp has just been loaded
    (its loading sets two HPL switches).  Safe to call any number of times. *)
 Global`mbeFlagGuardInstall[] := Module[{new = {}},
    If[MemberQ[$Packages, "HypExp`"],
+     Global`mbeHypExpWrapReliability[];
      new = Select[Global`mbeFlagGuardWrap /@ {HypExp`HypExp, HypExp`HypExpInt, HypExp`Private`HaHypExpAlg,
          HypExp`Private`MyHypExpansion2, HypExp`Private`HaHypExpAtOneNonCrit, HypExp`Private`Tobias}, TrueQ]];
    If[! ListQ[Global`$mbeFlagGuardBaseline] || new =!= {}, Global`$mbeFlagGuardBaseline = Global`mbeFlagGuardCurrent[]];

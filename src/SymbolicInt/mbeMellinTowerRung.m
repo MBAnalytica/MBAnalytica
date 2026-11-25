@@ -255,7 +255,7 @@ mtLaurentOne[f_, z_, ep_, c_, lo_Integer, hi_Integer, verbose_ : False, unitQ_ :
         Global`hbbExpand[raw, ep, Max[0, dep], Global`$abtBlockSeconds, x],
         <|"Expansion" -> Quiet@TimeConstrained[HypExp`HypExp[raw, ep, Max[0, dep]], Global`$abtBlockSeconds, $Failed]|>];
       ex = expansionRecord["Expansion"];
-      If[!FreeQ[ex, $Failed | $Aborted | HypergeometricPFQ | Hypergeometric2F1 | HypExp`HypExp], mtFail["a radial hypergeometric block did not expand"]];
+      If[!FreeQ[ex, $Failed | $Aborted | HypergeometricPFQ | Hypergeometric2F1 | HypExp`HypExp | HypExp`$HypExpFailed], mtFail["a radial hypergeometric block did not expand"]];
       total += Normal@Series[d["Pref"] x^(base + n0) ex - prefix, {ep, 0, hi}];
       AppendTo[blocks, <|"Base" -> pa["Base"], "Start" -> n0, "Depth" -> dep|>],
       (* finite crossed pole: full residue of x^z f with the total multiplicity (up-poles + coincident tower poles) *)

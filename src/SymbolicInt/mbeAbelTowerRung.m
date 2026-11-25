@@ -83,7 +83,7 @@ abtLaurentOne[f_, z_, ep_, c_, lo_Integer, hi_Integer, verbose_: False] := Catch
         Global`hbbExpand[raw, ep, Max[0, dep], Global`$abtBlockSeconds, x],
         <|"Expansion" -> Quiet@TimeConstrained[HypExp`HypExp[raw, ep, Max[0, dep]], Global`$abtBlockSeconds, $Failed]|>];
       ex = expansionRecord["Expansion"];
-      If[! FreeQ[ex, $Failed | $Aborted | HypergeometricPFQ | Hypergeometric2F1 | HypExp`HypExp],
+      If[! FreeQ[ex, $Failed | $Aborted | HypergeometricPFQ | Hypergeometric2F1 | HypExp`HypExp | HypExp`$HypExpFailed],
         abtFail["a radial hypergeometric block did not expand"]];
       total += Normal@Series[d["Pref"] x^base ex - prefix, {ep, 0, hi}];
       AppendTo[blocks, <|"Base" -> pa["Base"], "Depth" -> dep|>],
