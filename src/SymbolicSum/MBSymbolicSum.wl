@@ -13,7 +13,7 @@
 
 
 (* the subkernels of the caller, which MBEvaluate records in Global`$MBAnalyticaCallerKernels: nothing is loaded into
-   them and no work is sent to them (review of 872a50e: the package loaded HarmonicSums into them).  The parallel solver
+   them and no work is sent to them (the package loaded HarmonicSums into them).  The parallel solver
    distributes its work over every running subkernel (ParallelMap, ParallelSubmit), so with subkernels of the caller
    running the structures are solved in this kernel; the package's own subkernels are the others *)
 MBAnalytica`SymbolicSum`Private`CallerKernels[] := With[{Ks = Global`$MBAnalyticaCallerKernels},
@@ -22,18 +22,18 @@ MBAnalytica`SymbolicSum`Private`OwnKernels[] :=
   If[$KernelID === 0, Complement[Kernels[], MBAnalytica`SymbolicSum`Private`CallerKernels[]], {}];
 
 (* claim the parallel kernels before MBConicHulls, which would start two per core: at least one, since with none running
-   MBConicHulls starts its own ($KernelLaunch = 0 gave 48 subkernels on a 24-core machine, review of e4f55bd).  Quietly,
+   MBConicHulls starts its own ($KernelLaunch = 0 gave 48 subkernels on a 24-core machine).  Quietly,
    as everywhere else: a time limit that ran out while a method loads is held back until the load ends, but the launcher's
    own CheckAbort sees it and prints LinkConnect::linkc; the next call launches the subkernels again *)
 If[$KernelCount === 0 && $KernelID === 0,
    Quiet[LaunchKernels[If[IntegerQ[$KernelLaunch], Max[1, $KernelLaunch], Min[4, $ProcessorCount]]]]];
 
 (* hide the front end and silence printing so the encoded packages load quietly; printing comes back however the loads
-   end (review of 872a50e: a load stopped by a time limit left Print silenced for the rest of the session).  HarmonicSums,
+   end (a load stopped by a time limit left Print silenced for the rest of the session).  HarmonicSums,
    Sigma and EvaluateMultiSums are read every time, with their contexts off the context path, and the path is then the
    one they leave.  A second read of HarmonicSums or Sigma aborts while their contexts are on the path ("the package is
    already loaded"); off it each loads over itself and leaves the path of a fresh kernel, whatever the caller loaded
-   before.  Reading only the packages that seemed not loaded did not work (review of 872a50e): a Sigma loaded by the user
+   before.  Reading only the packages that seemed not loaded did not work: a Sigma loaded by the user
    puts HarmonicSums` in $Packages with 19 of its 392 symbols, the method went without HarmonicSums, its names H, S, L,
    SinfToL, ... became symbols of its own, and EvaluateMultiSums, which found no Sigma on the path, aborted the load.  A
    CheckAbort used to swallow the aborts of a second read; it swallowed the caller's aborts too, after which the file went
@@ -308,7 +308,7 @@ ScaleDomain[] := MBCHDomain;
 (* exact points of the domain Cond of the variables Vars, at most K of them: the same value for every variable, in the
    order of Values1, then increasing and decreasing sequences, then the tuples of the first values, generated one at a
    time and at most 20000 of them, then FindInstance.  The tuples were built all at once and every one was tested even
-   when one point was enough, 2.9 s for 18 variables (review of 07d9877).  A coordinate that FindInstance returns exactly
+   when one point was enough, 2.9 s for 18 variables.  A coordinate that FindInstance returns exactly
    is kept, any other is rationalized only as far as the point stays in the domain: Rationalize to 1/1000 took the
    point {1/2, 999999/2000000} of 0 < u - v < 10^-6 to {1/2, 1/2}, outside the domain *)
 MBCHPointValues = {1/2, 1/3, 2/3, 1/4, 3/4, 1/5, 4/5, 2/5, 3/5, 1/6, 5/6, 3/2, 2, 5/2, 3, 4, 5,
@@ -436,7 +436,7 @@ MBCHKeepSym = {"HarmonicSums`H"};
 
 
 (* a symbol of a package context is a leftover of a step that did not finish, unless it is a kinematic variable of the
-   integral: a parameter of a private context was taken for one (review of f57501b) *)
+   integral: a parameter of a private context was taken for one *)
 LeakQ[Expr_] := Module[{Bad},
   Bad = Cases[Expr,
      Sym_Symbol /; ! MemberQ[{"System`", "Global`"}, Context[Sym]] &&
@@ -473,7 +473,7 @@ DirtyQ[Val_] := Module[{Res},
 (* X^z means Exp[z Log[X]] with the principal logarithm.  The series solutions combine and invert the bases (CanonicalMB of
    MBConicHulls writes X^-z as (1/X)^z, MBCHInput X^(z1 - z2) as X^z1 (1/X)^z2), which holds for X > 0 only: for X < 0,
    Log[1/X] = -Log[X] + 2 I Pi, and the real part of I Gamma[-z] Gamma[1-z] Gamma[1+z]^2 (-2x)^z came out with the
-   wrong sign for 1/2 < x < 1 (review of e4f55bd).  By default the integral is solved where every base lies in (0, 1)
+   wrong sign for 1/2 < x < 1.  By default the integral is solved where every base lies in (0, 1)
    (BasesDomain), so that no base is negative.  On a domain that the user gives (ParameterAssumptions of MBEvaluate) a
    base proved negative there is written as (-X) MBCHPhase, with the phase a positive symbol for the whole solution and
    1 at every probe, so that every step solves an integral with positive bases; the result is then continued
@@ -540,8 +540,7 @@ PhasePower[A_, E1_] := Module[{Mono},
   Return[Mono[[1]]^E1*Exp[I Pi Mono[[2]] E1]]];
 
 (* the squared modulus of an expression of the real kinematic variables: b^2 bounded a^2 only for a real b, and
-   Log[1 + 2 I P] continued along |P| = 1 to P = -1 kept Log[1 - 2 I], without the 2 Pi I of the winding (review of
-   07d9877) *)
+   Log[1 + 2 I P] continued along |P| = 1 to P = -1 kept Log[1 - 2 I], without the 2 Pi I of the winding *)
 ModulusSquared[B_] := Simplify[ComplexExpand[B Conjugate[B]]];
 
 PhaseLog[A_] := Module[{Mono, Lin},
@@ -609,7 +608,7 @@ PhaseOkQ[IntVar_, MBVars_, Num_, Den_, Cont_] := Module[{Cond, Val, Pts, Verdict
 
 (* the charts of a structure with the phase at probe points off the convergence boundary: a base of modulus 1 at the
    probe (-2 x at x = 1/2) sits on the boundary of the regions of its charts, where no S-sum of argument 1 is
-   converted, and the analytic regulator, the only route left there, failed under load (review of e4f55bd).  The
+   converted, and the analytic regulator, the only route left there, failed under load.  The
    charts are summed at the probe moved by the factors 6/5 and 4/5 (3/5 and 2/5 for the probe 1/2), inside the domain,
    each value in the region of its own chart, which the continuation and PhaseOkQ then judge *)
 (* True when no chart of the structure converges geometrically at the probe: for every summation index the product of
@@ -756,8 +755,8 @@ ProbeLetterFactor[A_] := Module[{V},
 (* the sign of a letter on the whole domain, with 0 < y < 1 and the phase in (0, 2): 1 or -1 when it is proved, $Failed
    otherwise.  The sign at the probe point was used for the closed forms as well, so that a letter that changes sign on
    the domain gave a closed form with the wrong sign on the other side: with x and y in (0, 1) and the probe x = 3/4,
-   y = 1/4, LiWordToH[{2}, {x - y}] and SumInfToH[{1, 1}, {x - y, 1/2}] were right for x > y and wrong for x < y (review of
-   872a50e).  With ParameterAssumptions for one side (0 < y < x < 1) the sign is proved there *)
+   y = 1/4, LiWordToH[{2}, {x - y}] and SumInfToH[{1, 1}, {x - y, 1/2}] were right for x > y and wrong for x < y.
+   With ParameterAssumptions for one side (0 < y < x < 1) the sign is proved there *)
 LetterSignCache = <||>;
 LetterSign[A_] := Module[{Key1, Res},
   Key1 = {A, MBCHScale, MBCHDomain, MBCHPhaseUsed};
@@ -860,8 +859,7 @@ HRealQ[Hx_] := Module[{Args, Letters, Arg1, Positions},
 
 (* the H functions are held while the rest is simplified: those proved real as real symbols, every other one as a
    complex symbol, so that with Complex -> False its real and imaginary parts stay explicit (Re[H[...]], Im[H[...]]).
-   Holding every H as real made TidyResult[I H[1, 2 x]] zero, while H[1, 2 x] is complex for x > 1/2 (review of
-   e4f55bd) *)
+   Holding every H as real made TidyResult[I H[1, 2 x]] zero, while H[1, 2 x] is complex for x > 1/2 *)
 TidyResult[Val_] := Module[{Hs, Holders, Fwd, Bwd, Complex1, Res},
   Hs = Cases[Val, _H, {0, Infinity}];
   Hs = DeleteDuplicates[Hs];
@@ -933,7 +931,7 @@ ShiftFor[AllParts_, NVar_] := Module[{Shift},
 (* structures are grouped only when they are identical: integration variables, Mellin-Barnes variables, numerator and
    denominator.  A key of rounded contour values merged unequal integrals whose values agreed to 10^-12 (or were both
    below 10^-8), and only one of them was evaluated: Gamma[-z] Gamma[1 + z] ((1/2)^z - (1/2 + 10^-14)^z)/10^-14 summed to
-   4/3 instead of 4/9 (audit of 2026-11-09) *)
+   4/3 instead of 4/9 *)
 GroupKey[Entry_] := If[Entry[[2]] === Null, "Const", Entry[[2 ;; 5]]];
 
 
@@ -1271,7 +1269,7 @@ ConvergentSeries[ResolveOut_, Sub_, Pr_] := Module[{SerOut, Bases, Res},
 (* the keys of the caches: the contour value of a structure depends on the probe, and its solution on the domain, the
    probe and the comparison as well.  Keyed by the structure alone, a change of the domain within one kernel compared
    the closed form 1/(1 + y) at y = 1/3 with the contour value 3/5 of the probe y = 2/3 of the previous call, and refused
-   it (review of 07d9877).  The checkpoint records and the memo of MBSolveOne carry the same keys *)
+   it.  The checkpoint records and the memo of MBSolveOne carry the same keys *)
 SolveState[] := {MBCHDomain, ProbeRule[], MBCHComplex, MBCHVerifyDiff, MBCHTol, MBCHPhaseUsed, MBCHNegativeBases};
 VerifyKey[Struct_List] := {Struct, ProbeRule[]};
 SolveKey[Struct_List] := {Struct, SolveState[]};
@@ -1279,7 +1277,7 @@ SolveKey[Struct_List] := {Struct, SolveState[]};
 
 (* True when the contour value of a structure is skipped on purpose: a scale-ful one without MBCHVerifyDiff.  A skip is
    no contour value and is never cached.  Cached as $Failed, it was still returned after MBCHVerifyDiff = True in the
-   same kernel, and the structure went unverified (review of 5045340) *)
+   same kernel, and the structure went unverified *)
 VerifySkippedQ[MBVars_] := ! TrueQ[MBCHVerifyDiff] && ! ScaleFreeQ[MBVars /. Cases[MBVars, Q_Subscript :> (Q -> 1)]];
 
 
@@ -1508,7 +1506,7 @@ HPLSeries[{}, NN_, T_, Lg_] := 1;
 
 (* the series of H(Word; T) at T = 0 through T^NN, with Lg = Log[T].  A letter a != 0 of HarmonicSums has the kernel
    1/(|a| - Sign[a] T) = Sum_M Sign[a]^M T^M/|a|^(M + 1); every nonzero letter was taken as 1, so that H(-1; T) =
-   Log[1 + T] came out as -Log[1 - T] (audit of 2026-11-09).  A letter that is not a nonzero real number is refused *)
+   Log[1 + T] came out as -Log[1 - T].  A letter that is not a nonzero real number is refused *)
 HPLSeries[Word_List, NN_, T_, Lg_] := HPLSeries[Word, NN, T, Lg] = Module[
   {Letter, Inner, Rules, Res},
   Letter = First[Word];
@@ -1537,7 +1535,7 @@ ZeroOrderAt[B_, Var_, At_] := Module[{S1, Ex, Ser},
 
 (* an upper bound of the order of the pole of Expr at Var = At: for every term, the sum over its factors B^-K with
    B(At) = 0 of K times the order of the zero of B, and the largest over the terms.  The largest single power missed the
-   pole of a product such as 1/((1 - y)^2 (1 - y^2)^2) (audit of 2026-11-09) *)
+   pole of a product such as 1/((1 - y)^2 (1 - y^2)^2) *)
 PoleOrderAt[Expr_, Var_, At_] := Module[{Terms},
   Terms = If[Head[Expr] === Plus, List @@ Expr, {Expr}];
   Return[Max[Join[{0}, Map[Function[T1, Total[Cases[{T1},
@@ -1619,10 +1617,9 @@ LimitToOne[Expr_] := Module[{Res, Hs, TrH, Sub, Rules, Ans, Pows, NN},
   If[! FreeQ[TrH, S], Return[$Failed]];
   Sub = Expand[TrH /. MBCHVarY -> 1 - MBCHSmallT];
   (* the series of the H functions must reach the deepest pole of their coefficients, so that the constant term is
-     exact; a fixed depth of 3 lost the terms of a fourth-order pole (audit of 2026-11-09) *)
+     exact; a fixed depth of 3 lost the terms of a fourth-order pole *)
   (* every H function becomes its own inert placeholder for the pole order: with 1 for all of them distinct H functions
-     cancelled, and (H(1,2,3,4; 1-y) - H(1,2,3,5; 1-y))/(1-y)^4 got the depth 3 and the limit 0 instead of 1/2880 (review
-     of a6af3be) *)
+     cancelled, and (H(1,2,3,4; 1-y) - H(1,2,3,5; 1-y))/(1-y)^4 got the depth 3 and the limit 0 instead of 1/2880 *)
   NN = Max[3, PoleOrderAt[Sub /. H[A__, MBCHSmallT] :> MBCHHPlaceholder[{A}], MBCHSmallT, 0]];
   If[! IntegerQ[NN], Return[$Failed]];
   Sub = Sub /. H[A__, MBCHSmallT] :> HPLSeries[{A}, NN, MBCHSmallT, MBCHLogT];
@@ -3676,7 +3673,7 @@ MBCH2MPLOrder[Groups_, IntVars_, Ord_] := Module[
      StringMatchQ[SymbolName[Q], "z" ~~ DigitCharacter ..] :>
      Zeta[ToExpression[StringDrop[SymbolName[Q], 1]]];
   (* the constants of HarmonicSums as their values, as ConstsAtOne writes them: Log[2] stayed the symbol ln2 in the result
-     of a base 2 x (I Gamma[-z] Gamma[1-z] Gamma[1+z]^2 (2 x)^z, found with the review of e4f55bd) *)
+     of a base 2 x (I Gamma[-z] Gamma[1-z] Gamma[1+z]^2 (2 x)^z) *)
   Res = Res /. Q_Symbol /; Context[Q] === "Global`" && SymbolName[Q] === "ln2" :> Log[2];
   Res = Res /. Q_Symbol /; Context[Q] === "Global`" && StringMatchQ[SymbolName[Q], "li" ~~ DigitCharacter .. ~~ "half"] :>
      PolyLog[ToExpression[StringTake[SymbolName[Q], {3, -5}]], 1/2];
