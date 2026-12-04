@@ -71,7 +71,12 @@ GinshPath[] := Module[{Pinned, Configured, Found},
   Return[Found]];
 
 
-HyperFLINTPath[] := Module[{Configured},
+(* the executables are chosen as the engine chooses them (src/SymbolicInt/configure_runtime.m): a location set in the
+   session, $MBStandardHyperFLINTBinary or $MBStandardPythonExecutable, wins, else config.m, else the build of make.  The
+   check ignored the two settings and reported a pinned working HyperFLINT missing (review of 872a50e) *)
+HyperFLINTPath[] := Module[{Pinned, Configured},
+  Pinned = Global`$MBStandardHyperFLINTBinary;
+  If[StringQ[Pinned] && FileExistsQ[Pinned], Return[Pinned]];
   Configured = ConfigValue["HyperFLINT"];
   If[FileExistsQ[Configured], Return[Configured]];
   Return[DepFile["IntVolFLINT", "bin", "hyperflint"]]];
@@ -84,7 +89,9 @@ HyperFLINTRunsQ[] := Module[{Binary, Reply},
   Return[StringQ[Reply] && StringContainsQ[Reply, "HF_VERSION"]]];
 
 
-PythonPath[] := Module[{Configured, Local},
+PythonPath[] := Module[{Pinned, Configured, Local},
+  Pinned = Global`$MBStandardPythonExecutable;
+  If[StringQ[Pinned] && FileExistsQ[Pinned], Return[Pinned]];
   Configured = ConfigValue["Python"];
   If[FileExistsQ[Configured], Return[Configured]];
   Local = FileNameJoin[{PackageRoot, ".venv", "bin", "python3"}];
@@ -160,13 +167,14 @@ MethodsFrom[Results_List] := Module[{Absent, Blocked},
   Return[Select[{"SymbolicSum", "ExpandInt", "Subtraction"}, ! MemberQ[Blocked, #] &]]];
 
 
-(* what the tests of the dependency table read: the files that make writes, the locations given in the session and
-   $Path.  MBEvaluate repeats the tests only when one of them changed, since the tests start processes (about 0.25 s per
-   call, audit of 2026-11-09), while MBAnalyticaCheck[] always repeats them *)
+(* what the tests of the dependency table read: the files that make writes, the executables chosen, the locations given
+   in the session and $Path.  MBEvaluate repeats the tests only when one of them changed, since the tests start processes
+   (about 0.25 s per call, audit of 2026-11-09), while MBAnalyticaCheck[] always repeats them *)
 DependencyInputs[] := Module[{Files, Stamps},
   Files = {FileNameJoin[{PackageRoot, "config.m"}], FileNameJoin[{PackageRoot, "dep"}], HyperFLINTPath[], PythonPath[]};
   Stamps = Map[If[StringQ[#] && FileExistsQ[#], FileDate[#, "Modification"], None] &, Files];
-  Return[{Stamps, Global`$MBAnalyticaRISCPath, Global`$MBStandardGinshExecutable, $Path, Environment["PATH"]}]];
+  Return[{Files, Stamps, Global`$MBAnalyticaRISCPath, Global`$MBStandardGinshExecutable,
+    Global`$MBStandardHyperFLINTBinary, Global`$MBStandardPythonExecutable, $Path, Environment["PATH"]}]];
 
 
 RefreshMethods[] := RefreshMethods[False];
