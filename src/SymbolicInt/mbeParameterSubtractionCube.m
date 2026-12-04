@@ -43,14 +43,14 @@ psLastFoldOne[dir_String,fid_String,eng_String,es_,tl_]:=Quiet@TimeConstrained[M
    launched by this call.  Every worker takes the next job from a queue in this kernel, so that a long job does not hold
    back the others.  Every exit, also a time limit or an abort of the caller, restores the directory of every worker of
    that pool and closes every worker that this call launched: the launched workers ran on with their jobs after a time
-   limit, and the workers of that pool kept the directory of the release (review of f57501b).  That pool is used as
+   limit, and the workers of that pool kept the directory of the release.  That pool is used as
    before (the policy cap of new subkernels leaves no room beside it, and the last folds would run one after another).
    Without two workers, the jobs run in this kernel *)
 psQueue={};
 psNextJob[]:=If[psQueue==={},None,With[{f=First[psQueue]},psQueue=Rest[psQueue];f]];
 psLastFoldMany[dir_String,fids_List,eng_String,es_,tl_]:=Module[{res=<||>,before,cap,nW,base=Global`$MBStandardDir,saved={}},
  (* while subkernels of the caller run (Global`mbaCallerKernels, MBSymbolicInt.wl) the jobs run in this kernel: the
-    job queue is a shared function, which is installed in every subkernel (review of 872a50e) *)
+    job queue is a shared function, which is installed in every subkernel *)
  If[Length[fids]>=2&&!TrueQ[Global`$psLastFoldSerial]&&StringQ[base]&&DirectoryQ[base]&&Global`mbaCallerKernels[]==={},
   before=Kernels[];
   WithCleanup[
@@ -217,7 +217,7 @@ PSPrepareCube[r_Association,ep_Symbol,lo_Integer,hi_Integer,pars_List]:=Catch[Mo
  low=MapThread[Global`fcuLeadOrderOfSeries[#1,Global`fcuApplyOps[#2,#2["R"],ep]]&,{series,pcs}];
  (* a piece whose integrand starts above the requested orders gets no coefficient job, and nothing checks its integral.
     It is zero there only when the integral converges, which the face subtraction gives unless the cube has a dangerous
-    corner: (x+y)^(-1+ep)(x+z)^(-1+ep)(y+z)^(-1+ep) has no job below ep^0 and the pole Pi^2/(12 ep) (review of a6af3be).
+    corner: (x+y)^(-1+ep)(x+z)^(-1+ep)(y+z)^(-1+ep) has no job below ep^0 and the pole Pi^2/(12 ep).
     A corner, or a corner search that is incomplete or runs out of time, refuses the cube (the corner-aware ladder
     takes it) *)
  If[AnyTrue[low,#===Infinity||#>top&],

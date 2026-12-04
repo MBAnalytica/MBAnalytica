@@ -20,7 +20,7 @@ If[!ValueQ[$diogLog],$diogLog={}];
 diogEnsure[]:=Module[{},
   If[$diogKernel===None||!MemberQ[Kernels[],$diogKernel],
     $diogKernel=First[LaunchKernels[1]];
-    (* the values are inserted: nothing is distributed while subkernels of the caller of MBEvaluate run (review of 872a50e) *)
+    (* the values are inserted: nothing is distributed while subkernels of the caller of MBEvaluate run *)
     With[{p=$diogPath},ParallelEvaluate[SetDirectory[p];Quiet[Get["DIOGENES.wl"]];SetDirectory[$HomeDirectory],$diogKernel]]];
   $diogKernel];
 diogFail[why_]:=(AppendTo[$diogLog,why];$Failed);

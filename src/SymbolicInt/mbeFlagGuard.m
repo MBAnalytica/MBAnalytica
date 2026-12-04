@@ -88,7 +88,7 @@ Global`mbeFlagGuardWrap[f_Symbol] := If[DownValues[f] === {} || TrueQ[Global`mbe
    coefficient of e^0 at x = 1/3, which made the e^1 of Gamma[-z] Gamma[1 - 2 e + z] Gamma[-1/2 - 3 e/2 + z] x^z/
    Gamma[-2 - 3 e + z] wrong, and 2F1(-1/2 + e/2, 1/2 + 3 e; -2 + e/2; -x) lost its pole, with the failure marker on the
    coefficient of e^0 only: the missing pole met a prefactor that vanishes with e, and the e^0 of the integral came out
-   as 0 (review of 6aa6797).  At the argument 1 the same class can be right: 2F1(-5/2 - 3e, -3/2 - 5e/2; -1 - 3e/2; 1)
+   as 0.  At the argument 1 the same class can be right: 2F1(-5/2 - 3e, -3/2 - 5e/2; -1 - 3e/2; 1)
    was expanded exactly, and the second Barnes lemmas that need it were evaluated.
    The wrapper therefore refuses every expansion that carries the failure marker anywhere (the coefficients below a
    marked one come out as zero), and an expansion of a function of this class, or one with an upper parameter equal to a
@@ -121,7 +121,7 @@ Global`mbeHypExpUnreliableQ[expr_, ep_] := AnyTrue[Global`mbeHypExpParameters[ex
    served all of them, so that a large pole hid a wrong finite part (with ep -> ep/10^14, 2F1(1 - 2 ep, -1/2 - 3 ep/2;
    -2 - 3 ep; -1/3) was accepted with 0.954 instead of 0.915 as its coefficient of ep^0), and the poles of a lower
    parameter were sought among its first 13 values only (for -21 + 100 ep the circle, of radius 9/400, enclosed the poles
-   at ep = 1/100 and -1/100 and gave the coefficients of an annulus) (review of 872a50e) *)
+   at ep = 1/100 and -1/100 and gave the coefficients of an annulus) *)
 Global`mbeHypExpLinearQ[p_, ep_] := With[{q = Expand[p]},
    PolynomialQ[q, ep] && Exponent[q, ep] <= 1 && NumericQ[q /. ep -> 0] && NumericQ[Coefficient[q, ep]]];
 (* the distance from ep = 0 to the nearest pole other than ep = 0 itself of a function with poles where the linear l is

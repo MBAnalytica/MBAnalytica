@@ -111,7 +111,7 @@ Off[General::shdw]
 (* the subkernels of the caller of MBEvaluate (Global`$MBAnalyticaCallerKernels, set by MBEvaluate; none when the engine
    is called directly): the engine loads nothing into them, sends them no work and never closes them.  Its pools are its
    own subkernels, and a step that distributes its work over every running subkernel (ParallelMap, ParallelSubmit, a
-   shared function) runs in this kernel while subkernels of the caller run (review of 872a50e: ExpandInt and Subtraction
+   shared function) runs in this kernel while subkernels of the caller run (ExpandInt and Subtraction
    closed them).  Subkernels of a subkernel cannot be launched, so a worker has none of either kind *)
 Global`mbaCallerKernels[] := If[ListQ[Global`$MBAnalyticaCallerKernels] && $KernelID === 0,
   Intersection[Global`$MBAnalyticaCallerKernels, Kernels[]], {}];
@@ -531,7 +531,7 @@ mbeHSCandidateFiles[] := Module[{pkgDir, pltRoot, found},
    configure_runtime.m puts the RISC folder on their $Path, so the workers of a full installation loaded HarmonicSums and
    its fast path served wrong values: ExpandInt gave 0 for Gamma[-z] Gamma[1 + z]/(1 + z) = Log[2], dropped the eps^0 of
    Gamma[-z] Gamma[1 + z] Gamma[1 + eps + z]/Gamma[2 + z] and the eps^1 of a second Barnes lemma, while the same calls
-   without the RISC packages were exact (review of 6aa6797).  The former loader is kept below, unused, for development *)
+   without the RISC packages were exact.  The former loader is kept below, unused, for development *)
 mbeLoadHarmonicSums[] := $Failed;
 mbeLoadHarmonicSumsDevelop[] := If[!TrueQ[$mbeHSLoaded],
   Module[{candidates, packageFile, loadResult, ok},
@@ -661,19 +661,19 @@ $mbtFailedPieces = {};
    (2026-11-10) every value computed before the corner search counted the unions of the vanishing sets and the vanishing
    orders of the letters (a corner it missed could give a cube without its pole); v6 (2026-11-12) every value computed
    before the exact endpoint tests, the faced corners that stay away from their ends, the split of square factors and
-   the complete Newton expansion of the Barnes polynomials (reviews of 07d9877, 5045340 and c51fb0a); v7 (2026-11-19) every
+   the complete Newton expansion of the Barnes polynomials; v7 (2026-11-19) every
    value computed before the poles of the one-fold closer were read at eps = 0, the safe probes of the faithful cubes,
    the proved signs of Abs, the exact exponents of the native parser and the reflected last folds of the untouched
-   source (review of f57501b); v8 (2026-11-25) every value that a piece worker computed with HarmonicSums loaded, and
-   every value with a HypExp block of the class that HypExp does not expand reliably (review of 6aa6797); v9 (2026-12-03)
+   source; v8 (2026-11-25) every value that a piece worker computed with HarmonicSums loaded, and
+   every value with a HypExp block of the class that HypExp does not expand reliably; v9 (2026-12-03)
    every value with a HypExp block that the check of its eps coefficients accepted with one tolerance for them all, or
-   with a radius past the nearest singularity of the block (review of 872a50e). *)
+   with a radius past the nearest singularity of the block. *)
 $mbtCacheVersion = 9;
 (* the SHA-256 hashes of the native integrators (the plain and the guarded HyperFLINT), the dependencies and the code of
    the engine are part of every piece key, so that a value computed by another build of the integrators, of a dependency
    or of the engine itself is never reused (2026-11-09).  The keys of the pieces named the integrators and the
-   dependencies only, so that a value computed before a fix of the engine's own solvers was still served after it, the
-   same key for 5045340 and c51fb0a (review of c51fb0a); the residue store had its own code state *)
+   dependencies only, so that a value computed before a fix of the engine's own solvers was still served after it, under
+   the same key; the residue store had its own code state *)
 mbtNativeFingerprint[] := mbtNativeFingerprint[] = mbtFingerprintOf[mbtCodeState[]];
 mbtFingerprintOf[CodeState_] := Hash[{
   Map[If[StringQ[#] && FileExistsQ[#], FileHash[#, "SHA256"], None] &,
@@ -682,7 +682,7 @@ mbtFingerprintOf[CodeState_] := Hash[{
    by name and content, computed once per kernel.  Paths are relative, so that a package moved to another folder keeps
    its keys.  The piece keys and the residue store read the same list (mbeResidueStore.m); both had named the folders of
    the closers one by one and left out the contour validator parameter_support/contour_check.py, whose change then
-   changed no key (review of f57501b) *)
+   changed no key *)
 $mbtSourceDirectory = DirectoryName[$InputFileName];
 mbtCodeState[] := mbtCodeState[] = mbtCodeStateOf[$mbtSourceDirectory];
 mbtCodeFiles[d_] := Module[{mb, files},
@@ -697,7 +697,7 @@ mbtCodeStateOf[d_] := Hash[Map[{mbtRelativeName[#, d], FileHash[#, "SHA256"]} &,
    third-party packages (PolyLogTools, HPL with the manifest of its tables, HypExp, HyperIntica, the manifests of the
    downloaded files and the patches), the sixth-root tables, the MZV reductions of the integrator and the GiNaC shell.
    The keys of the pieces and of the residue store named the integrators and the engine's own files only, so that a
-   value computed with another build of a dependency was reused (review of e4f55bd).  Paths are relative to dep/, so
+   value computed with another build of a dependency was reused.  Paths are relative to dep/, so
    that a package moved to another folder keeps its keys *)
 mbtDependencyState[] := mbtDependencyState[] = Module[{dep = Global`$MBStandardVendorDir, files, relName},
   files = If[! StringQ[dep] || ! DirectoryQ[dep], {}, Join[
@@ -1726,7 +1726,7 @@ mbeDegenerateRepeatedGammaEuler[integrand_, contourRules_, mbVars_List,
    rational coefficients, by the signs of the Bernstein coefficients of the factors of its numerator and denominator.
    Any other Abs is kept, and the backends refuse the piece.  The sign was decided by eight random points in
    (0.05, 0.95)^n when Resolve did not prove it: Abs[x - 1/100] became x - 1/100, and Euler2MPL returned 49/100 with
-   AllSucceeded instead of 4901/10000 (review of f57501b).
+   AllSucceeded instead of 4901/10000.
    ------------------------------------------------------------------ *)
 (* the Bernstein coefficients of a polynomial on [0, 1]^n for the degrees degs, one variable at a time:
    b_k = Sum_{j <= k} Binomial[k, j]/Binomial[d, j] a_j in every variable *)
@@ -5459,7 +5459,7 @@ mbeOFCDecompose[f_, z_] := Module[{fac, gam = {}, rest = 1},
    no pole crosses its contour there, so the side at e = 0 itself is the side of the whole neighbourhood.  It was read
    at the probe eN, which can lie beyond a crossing: for Gamma[-z] Gamma[3/2 + 100 e + z] on Re z = -221/280 the pole
    of the second Gamma crosses at e = -199/28000, the fixed probe e = -1/100 put it on the right, and its residue
-   Gamma[3/2] was subtracted from the value (review of f57501b).  Other symbols of eN keep the values it gives them (the
+   Gamma[3/2] was subtracted from the value.  Other symbols of eN keep the values it gives them (the
    copies of the regulated tower carry lam e, which vanishes with e).  A pole on the contour at e = 0, or a position
    that is not a real number there, is a refusal *)
 mbeOFCRightPoles[gam_List, z_, c_?NumericQ, eN_] := mbeOFCRightPoles[gam, z, c, eN, First[Flatten[{eN}]][[1]]];
@@ -6775,7 +6775,7 @@ MBresolveToMPL[mbIntegrand_, eps_Symbol,
        their coefficients were lost: the eps^-2 and eps^-1 of the second Barnes lemma Gamma[3/2 - e - z] Gamma[-1 - e/2 - z]
        Gamma[1 - 3 e + z] Gamma[-1 - 2 e + z] Gamma[2 - 2 e + z]/Gamma[5/2 - 17 e/2 + z], which come from its three
        empty-contour residues alone (3/35 and -0.3829), came out as 0 when the one-fold tower closure had refused its
-       one-fold residue (review of 6aa6797).  An order to which an empty-contour residue contributes is then refused *)
+       one-fold residue.  An order to which an empty-contour residue contributes is then refused *)
     If[nctrTot === 0 && AnyTrue[resList0, #[[2, 2]] === {} &],
       Module[{emptyCoefs},
         emptyCoefs = Quiet @ Table[Coefficient[Normal @ Series[Total[Select[resList0, #[[2, 2]] === {} &][[All, 1]]],

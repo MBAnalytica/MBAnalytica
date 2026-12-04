@@ -65,7 +65,7 @@ Module[{here, configure, polyLogTools, mathCandidates, mathExecutable, hplPlain,
 
   (* IntVolFLINT strategy hook (default ON; opt-out: env IVF_HOOK=0 or Global`$IVFUseIntVolFLINT = False before
      this loader).  The decision is exported as IVF_HOOK so that PieceKernels workers follow the master. *)
-  (* no CheckAbort around the hook (review of 872a50e): MBEvaluate loads the engine with aborts and time limits held
+  (* no CheckAbort around the hook: MBEvaluate loads the engine with aborts and time limits held
      back until the load has finished (AbortProtect), and a CheckAbort here let one in part way through the hook, which
      was then left half installed for the rest of the session; none of the hook's files aborts when it loads *)
   If[! TrueQ[Global`$mbeSkipEngines] && Environment["IVF_HOOK"] =!= "0" && Global`$IVFUseIntVolFLINT =!= False,

@@ -2,10 +2,10 @@
    regulator and an optional radial variable.  Persist each completed block before the next expensive block;
    a later timeout therefore does not erase earlier work.  Deeper expansions may supply exact prefixes. *)
 (* 20261125a: the expansions with the failure marker of HypExp, and those of the class that HypExp does not expand
-   reliably (mbeFlagGuard.m), are no longer kept (review of 6aa6797) *)
+   reliably (mbeFlagGuard.m), are no longer kept *)
 (* 20261203a: the HypExp guard checks each coefficient of the class on its own scale, with the nearest singularity found
    with no cutoff; the hash of the guard is part of every key, so that an expansion that an older guard accepted is never
-   reused (review of 872a50e) *)
+   reused *)
 hbbSchema = "20261203a";
 hbbGuardFile = FileNameJoin[{DirectoryName[$InputFileName], "mbeFlagGuard.m"}];
 hbbSettings[] := {HPL`$HPLAnalyticContinuationSign, HPL`$HPLAutoConvertToKnownFunctions,

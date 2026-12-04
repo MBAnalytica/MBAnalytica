@@ -22,7 +22,7 @@ If[DownValues[baseFresh] === {},
 (* the families of points with pairwise distinct coordinates, for any number of parameters: the four families of eight
    coordinates of 2026-10, unchanged, and their continuation.  With nine parameters no family was long enough and only
    diagonal points were left, u = v at all of them, where the candidates of (Log[1 + u] - Log[1 + v])/(u - v) have a
-   removable singularity, and ExpandInt refused the integral (review of c51fb0a) *)
+   removable singularity, and ExpandInt refused the integral *)
 spreadFamilies[n_Integer] := Module[{families},
   families = {Table[k/(2 k + 1), {k, n}],
     Join[{1/2, 2/7, 3/8, 2/9, 5/12, 3/10, 4/11, 5/13}, Table[k/(3 k + 1), {k, 9, Max[9, n]}]],
@@ -43,8 +43,8 @@ parameterPointList[pars_, dom_] := Module[{grid, pt, distinctQ},
   grid = Join[Select[grid, distinctQ], Select[grid, ! distinctQ[#] &]];
   pt = Select[grid, TrueQ[dom /. #] &];
   (* a domain that no grid point with distinct coordinates reaches, such as 0 < u - v < 1/100, gets points of
-     FindInstance, exact, and with distinct coordinates first: with no point the source gate refused every closure on it
-     (review of 07d9877); two diagonal points did not count as enough (review of c51fb0a) *)
+     FindInstance, exact, and with distinct coordinates first: with no point the source gate refused every closure on
+     it, and two diagonal points did not count as enough *)
   If[Count[pt, _?distinctQ] < 2,
     pt = DeleteDuplicates[Join[pt, domainInstances[pars, dom]]];
     pt = Join[Select[pt, distinctQ], Select[pt, ! distinctQ[#] &]]];
@@ -194,7 +194,7 @@ sourceGate[ig_, ctr_, vars_, val_, pars_, points0_] := Module[{preds, ast, tmp, 
   $lastSourceGate = <|"pass" -> False, "reason" -> "Source diagnostic not completed."|>;
   ast = sourceAST[ig, vars, pars]; If[!FreeQ[ast, $Failed], Return[False, Module]];
   (* a candidate without a value at one of the points (a removable singularity of its representation, such as u = v)
-     is checked at the next admissible point of the domain instead, never at fewer points (review of c51fb0a) *)
+     is checked at the next admissible point of the domain instead, never at fewer points *)
   preds = {};
   points = {};
   Do[If[Length[points] < Length[points0], With[{v = parameterNumericValue[val /. pt]},

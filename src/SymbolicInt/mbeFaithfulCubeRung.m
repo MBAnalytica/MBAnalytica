@@ -98,7 +98,7 @@ Module[{},
      rational bases) on the contour reaches an integer, capped at 1/40. *)
   (* A real part that starts on an integer reaches the next integer at the distance 1: its bound was skipped (the distance
      to the nearest integer is 0), so that Gamma[2 + 100 eps + z] on Re z = -1 got the probe -1/40 beyond its crossing at
-     -1/100, and the cube integrated to 5/4 instead of 1/4 (review of f57501b).  The contour values are taken exactly, and
+     -1/100, and the cube integrated to 5/4 instead of 1/4.  The contour values are taken exactly, and
      the probe is checked: no affine form may reach an integer between eps = 0 and the probe *)
   Global`fcuSafeEps[f_, zs_List, ctrR_, eps_] := Module[{forms, d = 1/40, ctrE, affine, crossesQ},
     ctrE = ctrR /. r_Real :> Rationalize[r, 0];
@@ -800,7 +800,7 @@ Module[{},
     "fcu_" <> key <> "_e" <> ToString[k] <> "_" <> Global`$fcuOrderBankVersion <> ".m"}];
   If[! ValueQ[Global`$fcuInversionSeconds], Global`$fcuInversionSeconds = 240];
   (* the search for a first inversion: the time limit above applied only once an inversion had succeeded, so a cube no
-     order inverts ran through every variable order and kernel plan without a limit (review of e4f55bd) *)
+     order inverts ran through every variable order and kernel plan without a limit *)
   If[! NumericQ[Global`$fcuInversionSearchSeconds], Global`$fcuInversionSearchSeconds = 1800];
   (* the k-th permutation of a list in the order of Permutations (the Lehmer code of k - 1), so that the variable orders
      are formed one at a time instead of all n! at once *)
@@ -834,7 +834,7 @@ Module[{},
      of the coefficient banks *)
   Global`fcuNativeState[] := Global`fcuNativeState[] = Hash[Map[If[StringQ[#] && FileExistsQ[#], FileHash[#, "SHA256"], None] &,
     {Global`$MBStandardHyperFLINTBinary, Global`$MBStandardHyperFLINTGuardedBinary, Global`$ivfBin}], "SHA256"];
-  (* the corners of 2026-11-10 (review of a6af3be).  The detector compared the letters that share ONE minimal vanishing
+  (* the corners of 2026-11-10.  The detector compared the letters that share ONE minimal vanishing
      set and counted every pole once.  It missed a corner where several letters vanish together on the union of their
      sets ((x+y)(x+z)(y+z) at the origin: the cube (x+y)^(-1+eps)(x+z)^(-1+eps)(y+z)^(-1+eps) has the pole
      Pi^2/(12 eps)), and a letter that vanishes to a higher order (x^2+y^2 at the origin, a logarithmic divergence).  Now
@@ -920,7 +920,7 @@ Module[{},
      is minimal there).  Along a direction where a monomial with the face variable is minimal in a vanishing letter the
      raw integrand counts, and the subtracted terms are no larger on the closure of that cone.  x^(-1+eps) y^3
      (x+y^2)^(-2+eps) diverges along x ~ y^2, where x is active in x + y^2, and the detector, which ran the linear
-     program on face-free corners only, found no corner there (review of e4f55bd).  One linear program per choice of an
+     program on face-free corners only, found no corner there.  One linear program per choice of an
      active monomial for every face variable: the minimum <= 1, or an unbounded program, is a divergence; an infeasible
      program has no such direction *)
   Global`fcuActiveFaceDangerQ[cost_List, supports_List, poles_List, faces_List] := Module[{key, opts, nw, ns, value},
@@ -1010,8 +1010,8 @@ Module[{},
     (* the maximal corners with a pole face, along the directions where every face variable is active or stays away
        from its end (fcuActiveFaceDangerQ).  Requiring every face variable to be active missed a divergence:
        x^(-1+eps) z^(-1+eps) y^4 (x+y^2)^(-2+eps) (x z+y)^(-1+eps) diverges along x ~ y^2 with z generic, the corner
-       {x, y} -> 0 inside {x, y, z} -> 0, and the detector returned no letter and the cube 0 instead of 1/(5 eps^3)
-       (review of 07d9877).  A face variable that stays away from its end has weight 0, which is that smaller corner *)
+       {x, y} -> 0 inside {x, y, z} -> 0, and the detector returned no letter and the cube 0 instead of 1/(5 eps^3).
+       A face variable that stays away from its end has weight 0, which is that smaller corner *)
     faced = Select[cands, ! AllTrue[#, cost[#] > 0 &] &];
     faced = Select[faced, Function[S, ! AnyTrue[faced, Function[T, T =!= S && SubsetQ[T, S]]]]];
     Do[Module[{ords, vanish, idx, supports, faces},
@@ -1036,8 +1036,8 @@ Module[{},
   (* the inclusion-minimal sets of (variable -> side), of two or more variables, whose joint substitution kills the
      letter exactly (size 1 would be a face factor, which normalisation has pulled out).  Every size is searched, and a
      superset of a set already found is skipped instead of ending the search: stopping at the first size with a set,
-     and at size 4, missed {y, z, w} -> 0 of x y + x z + x w + y z w and the origin of x + y + z + w + v (audit of
-     2026-11-09).  When the search would need more than $fcuVanishingBudget substitutions, the result is
+     and at size 4, missed {y, z, w} -> 0 of x y + x z + x w + y z w and the origin of x + y + z + w + v.  When
+     the search would need more than $fcuVanishingBudget substitutions, the result is
      Missing["Incomplete", found], never a list that could be read as "no corner" *)
   If[! IntegerQ[Global`$fcuVanishingBudget], Global`$fcuVanishingBudget = 200000];
   (* breadth first, size by size: every set of size n + 1 extends a set of size n by a variable of a later position,
@@ -1092,7 +1092,7 @@ Module[{},
       (* among the minimal vanishing sets of the corner, prefer one whose variables carry no pole face at their other
          end: substituting such a variable cannot turn its far face into a new corner (1 - x_j t_i), which is what
          made the decomposition cascade on MB9's residue 18 (52 corners, then a cap).  A corner that is no minimal set
-         of its first letter (several letters vanishing together, review of a6af3be) is blown up as it is. *)
+         of its first letter (several letters vanishing together) is blown up as it is. *)
       Module[{sets = Global`fcuVanishingSets[P, sec[[2]]]},
         If[MissingQ[sets] || sets === {}, Global`fcu$fail["blow-up: no vanishing set for " <> ToString[P, InputForm]]];
         S = If[MemberQ[sets, corners[[1]]["Set"]],
@@ -1240,7 +1240,7 @@ Module[{},
     sectors = Catch[Global`fcuBlowUp[norm, vars, eps, verbose], Global`fcu$tag];
     If[AssociationQ[sectors], If[verbose, Print["    [faithful cube] blow-up failed: ", sectors["Reason"]]]; Throw[$Failed, Global`fcu$tag]];
     (* a cube order without a coefficient job is zero only for a cube without a dangerous corner: a corner divergence
-       starts the integral below its integrand (review of a6af3be).  The blow-up certifies it, and with the blow-up
+       starts the integral below its integrand.  The blow-up certifies it, and with the blow-up
        switched off the cube is checked here *)
     cornerFree = TrueQ[Global`$fcuBlowUp] || Global`fcuCornerLetters[norm, vars, eps] === {};
     pieces = Catch[Join @@ Table[Global`fcuFacePieces[sc[[1]], sc[[2]], eps], {sc, sectors}], Global`fcu$tag];
@@ -1276,7 +1276,7 @@ Module[{},
     (* the bank key carries the sector structure: a blown-up cube must not read the coefficients banked before the blow-up *)
     (* a cube that needed no sector (one sector = the cube itself) keeps the pre-blow-up key: its pieces are identical *)
     (* the key also carries the native integrators: a bank written by an earlier build (one that dropped the factors that
-       are not linear in the integration variable, audit of 2026-11-09) must not be read by a rebuilt one *)
+       are not linear in the integration variable) must not be read by a rebuilt one *)
     key = IntegerString[Hash[If[Length[sectors] > 1, {norm, vars, rulesUsed, {"blow-up", Length[sectors], sectors[[All, 2]]}, Global`fcuNativeState[]},
       {norm, vars, rulesUsed, Global`fcuNativeState[]}], "SHA256"], 16, 16];
     (* enumerate the structural pieces of every order first (cheap), so that the worker count matches the work *)

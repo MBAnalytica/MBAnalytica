@@ -344,7 +344,7 @@ s2JetOne[primp_,x_,gnum_]:=Module[{y=Global`s2py,pr,at,lc,pc,Lsym=MBExactLastFol
   pr=Expand[pr/.x->1-y];
   at=s2RegLimitZero[pr,y];
   (* every divergent coefficient must vanish exactly (MBExactLastFold endpointZeroQ): a value below 10^-12 passed for
-     zero, also a small nonzero constant (review of 5045340) *)
+     zero, also a small nonzero constant *)
   lc=Table[Coefficient[Coefficient[at,y,0],Lsym,j],{j,1,Max[1,Exponent[at,Lsym]]}];
   pc=Flatten[Table[Coefficient[Coefficient[at,y,-k],Lsym,j],{k,1,Max[1,-Exponent[at,y,Min]]},{j,0,Max[0,Exponent[at,Lsym]]}]];
   If[!AllTrue[Join[lc,pc],MBExactLastFold`Private`endpointZeroQ[#,gnum]&],

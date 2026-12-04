@@ -93,8 +93,7 @@ corners[row_, ep_] := With[{c = TimeConstrained[Global`fcuCornerLetters[row["Cub
   If[ListQ[c], Length[c], Infinity]];
 (* every elimination order, in a fixed scrambled order.  Up to eight variables all orders sorted by their hash, as
    before; above, the orders of rank (a t) mod n! for t = 0, 1, ..., a a prime above n (so every order once), as many
-   as the search time allows: all permutations of ten or eleven variables were formed and hashed first (review of
-   a6af3be) *)
+   as the search time allows: all permutations of ten or eleven variables were formed and hashed first *)
 searchOrders[vars_List] := Module[{n = Length[vars], total, a},
   If[n <= 8, Return[SortBy[Permutations[vars], Hash], Module]];
   total = Factorial[n];
@@ -158,7 +157,7 @@ nthPermutation[s_List, r0_Integer] := Module[{rest = s, r = r0, out = {}, f, q},
     {i, Length[s], 1, -1}];
   out];
 (* the first nmax orders of Flatten[Outer[Join, Permutations /@ blocks, 1], ...], in the same order and without forming
-   the permutations: an eleven-variable block had 39916800 of them for at most 48 orders (review of a6af3be) *)
+   the permutations: an eleven-variable block had 39916800 of them for at most 48 orders *)
 boundedOrders[blocks_List, nmax_Integer] := Module[{sizes, total, orders = {}, r, idx},
   sizes = Map[Factorial[Length[#]] &, blocks];
   total = Times @@ sizes;

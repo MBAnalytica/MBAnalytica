@@ -57,7 +57,7 @@ mbeBPRDenToPoly[p_, v_] := Module[{num = p["num"], den = p["den"], poly = p["pol
 (* Newton expansion of the polynomial P(v) in the basis (v+a)_j : P = Sum c_j Prod_{i<j}(v+a+i), through the degree of
    P, or $Failed when P is no polynomial in v or the coefficients do not give back P exactly.  The loop stopped after
    j = 40 and returned the coefficients so far: the degree-41 polynomial (v+1)...(v+41) gave 41 zeros, which reproduce
-   0, and the reduction of a small integral with it passed the numerical gate as 0 (review of c51fb0a) *)
+   0, and the reduction of a small integral with it passed the numerical gate as 0 *)
 mbeBPRNewton[P_, v_, a_] := Module[{Q = Expand[P], cs = {}, j = 0, c, deg},
   If[! PolynomialQ[Q, v], Return[$Failed, Module]];
   deg = If[Q === 0, -1, Exponent[Q, v]];

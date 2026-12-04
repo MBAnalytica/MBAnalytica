@@ -82,8 +82,7 @@ psExpandMain[f_,ep_Symbol,c_Association,lo_Integer,hi_Integer,seconds_,cache_]:=
  If[StringQ[Global`$psQueueOrder]&&Length[resolved]>1,resolved=resolved[[Global`orsPermute[Length[resolved],Global`$psQueueOrder]]]];
  psHelpers={{},None};
  Internal`WithLocalSettings[Null,
- (* the helpers start inside the protected body, so that an abort right after their start still stops them (review of
-    e4f55bd) *)
+ (* the helpers start inside the protected body, so that an abort right after their start still stops them *)
  psHelpers=If[DownValues[Global`orsPSLaunch]=!={},Global`orsPSLaunch[f,ep,c,lo,hi,timeLeft[],cache,resolved],{{},None}];
  (* 2026-09-29: the resolved list is a QUEUE; the general multifold handler may replace a multi-fold term by its exactly
     reduced terms (appended to the queue), each going through the same ladder *)

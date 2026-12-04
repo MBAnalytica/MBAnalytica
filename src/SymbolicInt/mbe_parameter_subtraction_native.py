@@ -42,7 +42,7 @@ def certified(response, request):
 
 def read_record(path):
     """A record of the cache, or None when the file is missing, truncated, not JSON or not a record: every such file
-    is a cache miss and the job is computed again (a file holding only "{" stopped the runner, audit of 2026-11-09)."""
+    is a cache miss and the job is computed again (a file holding only "{" stopped the runner)."""
     try:
         saved = json.loads(Path(path).read_text())
     except (OSError, ValueError):

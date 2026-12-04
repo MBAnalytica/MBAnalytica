@@ -42,7 +42,7 @@ lastFoldEngine[_]:=Which[StringQ[Global`$mbeLastFoldEngine],Global`$mbeLastFoldE
   True,FileNameJoin[{ParentDirectory[ParentDirectory[$mbeLastFoldRungDir]],"dep","IntVolFLINT","bin","hyperflint"}]];
 (* the limit of the integrator is that of its timeout process, which ends the integrator and its children at once (exit
    code 124), and the time constraint of the kernel, 30 s later, is only the net under it: the kernel's limit came
-   first, 5 s before that of the process (review of a6af3be) *)
+   first, 5 s before that of the process *)
 engineRun[request_,engine_,seconds_]:=Module[{run},
   run=TimeConstrained[RunProcess[Join[MBAnalytica`Portable`TimeoutArgs[seconds],MBAnalytica`Portable`StackArgs[{engine,"eval-json"}]],All,ExportString[request,"RawJSON"],
     ProcessEnvironment-><|"OMP_NUM_THREADS"->"1","HF_DIAG_NONLINEAR"->"throw","PATH"->Environment["PATH"],"HOME"->Environment["HOME"]|>],seconds+30,$Failed];
@@ -81,7 +81,7 @@ sqReg=<||>;sqBack={};sqCounter=0;
 (* a radicand r is written through a registered one r0 only when Sqrt[r] = c Sqrt[r0] holds for the PRINCIPAL roots
    on 0 < u < 1, with c free of roots: c is the ratio of the principal roots, c^2 r0 = r exactly, and the identity holds
    at three points of the domain.  Sqrt[r/r0] alone is no such ratio: with -u registered first, Sqrt[u] became
-   Sqrt[u/(-u)] Sqrt[-u] = I Sqrt[-u], which is -Sqrt[u] for u > 0 (review of c51fb0a).  Otherwise r gets a
+   Sqrt[u/(-u)] Sqrt[-u] = I Sqrt[-u], which is -Sqrt[u] for u > 0.  Otherwise r gets a
    placeholder of its own *)
 sqRatio[r_,r0_]:=Module[{c},
   c=Quiet@TimeConstrained[Simplify[Sqrt[r]/Sqrt[r0],Assumptions->0<u<1],10,$Failed];
@@ -98,7 +98,7 @@ sqSym[r_]:=sqSym[r]=Module[{hit=None},
    Sqrt[(1-x)^2 x^2 d(u)]) is split: the even powers of a factor with a fixed sign on 0 < x < 1, 0 < u < 1 come out,
    and the rest must be free of x.  A factor with a zero there stays in the radicand, and the fibration refuses it.
    The sign was read at x = 1/2 alone: (1 - 2 x)^2 came out as 0, so that Sqrt[u (1 - 2 x)^2] became 0 everywhere and
-   a finite integral got a wrong value (review of 5045340) *)
+   a finite integral got a wrong value *)
 squareFactorSign[f_]:=squareFactorSign[f]=Module[{zero},
   (* With: Exists holds its arguments *)
   zero=With[{X=xv,U=u,F=f},Quiet@TimeConstrained[Reduce[Exists[{X,U},0<X<1&&0<U<1&&F==0],Reals],30,$Failed]];
@@ -202,8 +202,7 @@ polyIntPoly[q_,1]:=Module[{cl=CoefficientList[q,xv]},Sum[cl[[j+1]] xv^(j+1)/(j+1
    fibrations of a kernel, so that the placeholders of two fibrations never share a name; an expression that still
    carries placeholders, of this registry or another, is refused.  The reflected half integrated the expression of the
    first fibration, whose placeholders the reset registry gave to the new radicals: Sqrt[u]/(1 + x^2 + u) became
-   Sqrt[-1 - u]/(1 + (1 - x)^2 + u) and returned LASTFOLD_DONE with 0.204 + 0.305 I at u = 1/3 instead of 0.357
-   (review of f57501b) *)
+   Sqrt[-1 - u]/(1 + (1 - x)^2 + u) and returned LASTFOLD_DONE with 0.204 + 0.305 I at u = 1/3 instead of 0.357 *)
 mbeLastFoldFibrate[S_,x_Symbol,bp_]:=Module[{Sfib,S1},
   If[!FreeQ[S,_Symbol?(StringStartsQ[SymbolName[#],"lfRoot"|"lfSq"]&)],Return[<|"Status"->"FIB_STALE_PLACEHOLDER"|>]];
   rootReg=<||>;rootBack={};fibCache=<||>;basepoint=bp;xv=x;refusal=None;sqReg=<||>;sqBack={};fibProgress=0;fibT0=0;
@@ -241,7 +240,7 @@ regLimitZero[P_,x_]:=Module[{terms,total=0},
     p=Max[0,Exponent[Denominator[ratpart],x,Min]];
     (* a term with a regular coefficient goes through the same jets: the shortcut that set every word with letters to
        zero at x = 0 dropped the all-zero words, G(0,...,0;x) = L^m/m!, so that the divergent primitive of
-       (G(0;x) - G(1;x))/x gave Pi^2/6 (review of e4f55bd); the words with a nonzero letter vanish there as before *)
+       (G(0;x) - G(1;x))/x gave Pi^2/6; the words with a nonzero letter vanish there as before *)
     ser=Expand[Times@@(gser[Most[List@@#],x,p]&/@gx)];
     lau=Normal[Series[ratpart,{x,0,0}]];
     total+=constpart*Coefficient[Expand[lau*ser],x,0]+constpart*Sum[Coefficient[Expand[lau*ser],x,-k]*x^-k,{k,1,p}]],{t,terms}];
@@ -258,9 +257,9 @@ derivativeGate[primp_,Sfib_,x_,gnum_]:=Module[{tp=First[gatePts],h=10^-9,pP,pM,s
 (* an endpoint coefficient of a divergent term vanishes when that is established exactly: it is 0 after the expansion
    or after the rational coefficients of each product of G functions are combined; a constant (free of the parameter)
    vanishes only when it is exactly 0 once its G functions of numbers are written as logarithms and harmonic
-   polylogarithms.  A value below a bound is no zero: 1/10^13 passed as zero (review of 07d9877), and so did
+   polylogarithms.  A value below a bound is no zero: 1/10^13 passed as zero, and so did
    G[0, 1 + 1/10^13] = Log[1 + 1/10^13] through a scale with the G functions set to 1, so that the divergent integral of
-   G[0, 1 + 1/10^13] (G[0, x] - G[1, x])/x got a finite value (review of 5045340).
+   G[0, 1 + 1/10^13] (G[0, x] - G[1, x])/x got a finite value.
    A function of the parameter that cancels only through identities of its G functions (letters rational and algebraic
    in u, at u/2 and at 1, MB12u) is not decided exactly here.  It counts as zero only for a job with the exact
    convergence certificate (endpointCertified, mbeExactLastFold), for which the convergence makes it vanish; the
@@ -411,7 +410,7 @@ mbeExactLastFold[gdir_String,jid_String,OptionsPattern[]]:=Module[{log=OptionVal
   If[st["Status"]=!="ok",log[st["Status"]," ",Lookup[st,"Reason",""]];Return[st]];
   S0=st["S"];
   (* the native expression, untouched: the first gate compares the fibration with it.  It compared with the rewritten
-     expression of mbeLastFoldFibrate, which carried the defect of the rewriting into both sides (review of 5045340) *)
+     expression of mbeLastFoldFibrate, which carried the defect of the rewriting into both sides *)
   SNative=S0;
   log["STAGE1 ok ",Round[AbsoluteTime[]-t0]," s, terms ",st["Terms"]];
   log["S: ",Length[List@@(S0+Global`zzz)]-1," terms, ",Length[DeleteDuplicates[Cases[S0,_G,{0,Infinity}]]]," words"];

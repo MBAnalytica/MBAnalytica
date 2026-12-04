@@ -30,7 +30,7 @@ Options[mbeBernsteinModel]={"Elevation"->3,"ParameterAssumptions"->True};
 (* the lower bound of a positive denominator is the sum of its Bernstein terms whose coefficients are proved strictly
    positive on the whole parameter domain: a coefficient that vanishes at a value of the domain gives no lower bound
    there.  The terms with a coefficient that is only not identically zero were kept: 1/(x + (u - 1/2)^2) was certified
-   on 0 < u < 1 with the support {1 - x, x}, although it is 1/x, divergent, at u = 1/2 (review of f57501b).  The
+   on 0 < u < 1 with the support {1 - x, x}, although it is 1/x, divergent, at u = 1/2.  The
    numerator majorants keep every term that is not identically zero (mbeJobConvergenceCertificate) *)
 mbeBernsteinModel[poly_,vars_List,OptionsPattern[]]:=Module[{degs0,dom=OptionValue["ParameterAssumptions"],result=$Failed},
   degs0=Exponent[poly,#]&/@vars;
@@ -67,7 +67,7 @@ Options[mbeJobConvergenceCertificate]={"Elevation"->3,"ParameterAssumptions"->Tr
 mbeJobConvergenceCertificate[expr_,vars_List,OptionsPattern[]]:=Module[{dom=OptionValue["ParameterAssumptions"],e,logList,logSyms,fs,low,high,dens={},pows={},logs=0,model,audit,bad=None,numTerms,numNote="",numFacs={},pareto=OptionValue["NumeratorModel"]==="Pareto",n=Length[vars]},
   (* every distinct logarithm is an independent symbol, constant for the power count (a logarithm is absorbed by the
      strict margin): replacing all of them by 1 let distinct logarithms cancel, and (Log[x]-Log[1-x])/x was certified
-     as the zero integrand (review of e4f55bd).  Equal logarithms still cancel.  A logarithm in a denominator vanishes
+     as the zero integrand.  Equal logarithms still cancel.  A logarithm in a denominator vanishes
      inside the cube (1/Log[x] at x = 1), which the power count cannot see: such a job is not certified *)
   logList=DeleteDuplicates[Cases[expr,Log[_],{0,Infinity}]];
   logSyms=Table[Unique["mbeJobLog"],{Length[logList]}];

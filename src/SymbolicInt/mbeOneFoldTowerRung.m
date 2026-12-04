@@ -275,7 +275,7 @@ Module[{dv, pos, sym, n},
           Module[{tt = AbsoluteTiming[Quiet@TimeConstrained[HypExp`HypExp[j[[1]], eps, j[[2]]], Global`$oftHypExpBudget, $Failed]]},
             <|"Seconds" -> tt[[1]], "Expansion" -> tt[[2]]|>]], {j, jobs}]];
     (* the failure marker of HypExp anywhere refuses the whole block: the coefficients below a marked one come out as
-       zero (review of 6aa6797) *)
+       zero *)
     bad = Select[Keys[res], (res[#]["Expansion"] === $Failed || res[#]["Expansion"] === $Aborted ||
        ! FreeQ[res[#]["Expansion"], HypergeometricPFQ | HypExp`HypExp | HypExp`$HypExpFailed]) &];
     Global`$oftLastRun["Blocks"] = Table[<|"PFQ" -> k, "Depth" -> need[k], "Seconds" -> res[k]["Seconds"],
@@ -465,7 +465,7 @@ Module[{dv, pos, sym, n},
          a coefficient.  Read plain constants/polynomials by Coefficient, as in the faithful-cube rung. *)
       out = Table[If[Head[ser] === SeriesData, SeriesCoefficient[ser, k],
           Coefficient[Expand[ser], eps, k]], {k, ordMin, ordMax}] + multi;
-      (* a Laurent coefficient is free of the regulator and of unfinished series (audit of 2026-11-09) *)
+      (* a Laurent coefficient is free of the regulator and of unfinished series *)
       If[! FreeQ[out, Indeterminate | ComplexInfinity | DirectedInfinity | $Failed | SeriesCoefficient | HypergeometricPFQ | HypExp`HypExp] ||
           ! FreeQ[out, eps] || ! FreeQ[out, SeriesData | Series],
         If[verbose, Print["  tower family: assembly is not a clean Laurent expansion"]];

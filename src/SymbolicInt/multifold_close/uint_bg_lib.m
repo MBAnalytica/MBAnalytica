@@ -108,8 +108,8 @@ bgMonomial[F_,ctr_]:=Catch[Module[{v=ctr[[1,1]],c0=ctr[[1,2]],sp,gam,psi,rest,la
         If[s1===$TimedOut,Throw[Failure["BG",<|"Reason"->"series timeout"|>],"bg"]];
         If[tm[[2]]=!={},
           h=Quiet@TimeConstrained[HypExp`HypExp[HypergeometricPFQ[Expand[tm[[2]]/.sub],Expand[tm[[3]]/.sub],1],ee,ord],300,$TimedOut];
-          (* a refusal of the HypExp guard ($Failed) and the failure marker of HypExp anywhere are no expansion (review of
-             6aa6797: the coefficients below a marked one come out as zero) *)
+          (* a refusal of the HypExp guard ($Failed) and the failure marker of HypExp anywhere are no expansion (the
+             coefficients below a marked one come out as zero) *)
           If[h===$TimedOut||!FreeQ[h,HypergeometricPFQ|HypExp`HypExp|$Failed|HypExp`$HypExpFailed],Throw[Failure["BG",<|"Reason"->"HypExp refused"|>],"bg"]];
           s1=s1 h];
         tot+=Normal[Series[s1,{ee,0,D}]]],{tm,terms}];

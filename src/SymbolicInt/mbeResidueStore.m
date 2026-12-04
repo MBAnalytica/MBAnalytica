@@ -39,7 +39,7 @@ Module[{},
 
   (* ---- the code state: every code file of the engine and both integrator binaries ---- *)
   (* the files are those of the piece keys (mbtCodeFiles: the engine folder with all its subfolders, and dep/MB); its own
-     list had left out the contour validator parameter_support/contour_check.py (review of f57501b).  The store's own
+     list had left out the contour validator parameter_support/contour_check.py.  The store's own
      machinery (this file, oft_residue_helper.wls) decides where a value is computed, never what it is: it is not part of
      the code state *)
   Global`orsCodeStateOf[d_] := Module[{files},
@@ -48,7 +48,7 @@ Module[{},
     files = Join[files, Select[{Global`$MBStandardHyperFLINTBinary, Global`$MBStandardHyperFLINTGuardedBinary},
       StringQ[#] && FileExistsQ[#] &]];
     (* with the identity of the dependencies (the Wolfram version, the third-party packages, the tables, the GiNaC
-       shell): the code files alone let a value of another build of a dependency be served (review of e4f55bd) *)
+       shell): the code files alone let a value of another build of a dependency be served *)
     Hash[{MBAnalytica`SymbolicInt`Private`mbtDependencyState[],
       {MBAnalytica`SymbolicInt`Private`mbtRelativeName[#, d], FileHash[#, "SHA256"]} & /@ files}, "SHA256", "HexString"]];
   Global`$orsCodeState = Global`orsCodeStateOf[Global`$orsDirectory];
@@ -82,7 +82,7 @@ Module[{},
       {ToExpression[parts[[1]]], If[Length[parts] >= 2, parts[[2]], None]}, $Failed]], $Failed];
   Global`orsRelease[claim_String] := Quiet@DeleteDirectory[claim, DeleteContents -> True];
   (* a claim without a readable owner a minute after it was made: its holder stopped between making it and writing the
-     owner, and the claim is released (it was waited for until the wait limit, hours, review of e4f55bd) *)
+     owner, and the claim is released (it was waited for until the wait limit, hours) *)
   If[! NumericQ[Global`$oftClaimGrace], Global`$oftClaimGrace = 60];
   Global`orsClaimAge[claim_String] := Quiet@Check[AbsoluteTime[] - AbsoluteTime[FileDate[claim, "Modification"]], 0];
 
@@ -111,7 +111,7 @@ Module[{},
           Return[m, Module]]];
       If[Global`orsClaim[claim],
         (* a stored file that does not read as a good value (a corrupt or truncated file) is replaced: it was kept, and
-           every later request computed the residue again (review of e4f55bd) *)
+           every later request computed the residue again *)
         Internal`WithLocalSettings[Null, m = compute,
           If[TrueQ[goodQ[m]] && ! (FileExistsQ[file] && TrueQ[goodQ[Global`orsRead[file]]]), Global`orsWrite[file, m]];
           Global`orsRelease[claim]];
@@ -122,7 +122,7 @@ Module[{},
       If[ListQ[owner] && owner[[1]] === $ProcessID && MemberQ[{None, "", Global`orsStartTime[$ProcessID]}, owner[[2]]],
         Return[compute, Module]];
       (* a holder that does not run is released, also when its PID is that of this kernel with another start time: such
-         a claim of an earlier process was exempted, and waited for until the wait limit, four hours (review of 5045340) *)
+         a claim of an earlier process was exempted, and waited for until the wait limit, four hours *)
       If[ListQ[owner] && ! Global`orsAliveQ[owner], Global`orsRelease[claim]; Continue[]];
       If[! ListQ[owner] && DirectoryQ[claim] && Global`orsClaimAge[claim] > Global`$oftClaimGrace, Global`orsRelease[claim]; Continue[]];
       (* a helper does not wait: another process holds this residue, the helper goes on to its next one *)
@@ -184,11 +184,11 @@ Module[{},
      items in the order: 1 from the end, 2 from the middle outwards, 3 from a third of the list (the caller takes them
      from the start); a helper that is not running ten seconds later (a licence refused at that moment, ...) is started
      once more.  The wait ends as soon as every helper has either written its start marker (OFT_MARKER, the first statement
-     of oft_residue_helper.wls) or stopped, instead of always after ten seconds (audit of 2026-11-09: ten idle seconds of
+     of oft_residue_helper.wls) or stopped, instead of always after ten seconds (ten idle seconds of
      the calling process on every start).  Returns {processes, job directory}. *)
   (* every start gets a job directory of its own: the directory of a tag was used again by a second start of the same
      tag in the same process, whose helpers then found the STOP file and the start markers of the first and stopped at
-     once (review of e4f55bd).  The processes are recorded as they start, and an abort during the start stops those
+     once.  The processes are recorded as they start, and an abort during the start stops those
      already started *)
   If[! IntegerQ[Global`$orsLaunchCount], Global`$orsLaunchCount = 0];
   Global`orsStartHelpers[job_Association, tag_, nH_Integer, verbose_] := Module[

@@ -43,7 +43,7 @@ def run_order(binary, req, seconds, procs, lock, deadline=None, cancelled=None):
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env={**os.environ, 'OMP_NUM_THREADS': '1'})
     # the process is registered and the cancellation read under the same lock as the kill loops: a sibling that won (or a
     # halt) between the caller's check and this registration found no process to kill, and the late process ran to its
-    # time limit, holding up the whole batch (review of e4f55bd)
+    # time limit, holding up the whole batch
     with lock:
         procs.add(p)
         stop = cancelled is not None and cancelled()
