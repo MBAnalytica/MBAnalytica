@@ -319,14 +319,27 @@ ArgumentBelowOneQ[Y_] := Module[{Vars, Domain},
   Return[TrueQ[Quiet[TimeConstrained[Resolve[ForAll[Vars, Domain, Y < 1], Reals], 10, False]]]]];
 
 
-(* the binomial integral PreFac(eps) Int dz/(2 pi i) Gamma(-z) Gamma(a + z) X^z, a = a0 + c eps with a half-integer
-   a0 > 0 (the integer offsets are the class above) and one kinematic variable X with -X < 1 on the domain.  A straight
-   contour between -a0 and 0 separates the poles for small eps, and closing it to the right gives the binomial series
+(* the binomial integral PreFac(eps) Int dz/(2 pi i) Gamma(-z) Gamma(a + z) X^z, a = a0 + c eps with a rational a0 > 0
+   that is not an integer (the integer offsets are the class above) and one kinematic variable X with -X < 1 on the
+   domain, or no power at all, X = 1.  A straight contour between -a0 and 0 separates the poles for small eps, and closing
+   it to the right gives the binomial series
      Gamma(a) Sum_n (a)_n (-X)^n/n! = Gamma(a) (1 + X)^(-a),
-   which is the value for every X > -1.  Its eps expansion has the constants Pi, Log[2], EulerGamma and zeta values of
-   the Gamma functions at half-integers.  The class above refused a half-integer offset, and the general summation of
-   SymbolicSum took more than 90 s for Gamma[-z] Gamma[1/2 + ep + z] x^z/Gamma[1/2 + ep] = (1 + x)^(-1/2 - ep)
-   (review of f57501b) *)
+   which is the value for every X > -1 (the integral continues the series to X >= 1).  Its eps expansion has the
+   constants Pi, Log[2], EulerGamma and zeta values of the Gamma functions at half-integers.  The class above refused a
+   half-integer offset, and the general summation of SymbolicSum took more than 90 s for
+   Gamma[-z] Gamma[1/2 + ep + z] x^z/Gamma[1/2 + ep] = (1 + x)^(-1/2 - ep) (review of f57501b).  Any other offset, such
+   as a0 = 1/3 or 1/100, is taken only when the prefactor is normalized, that is, cancels Gamma(a) so that no Gamma
+   function of an argument other than an integer or a half-integer is left: the expansion of Gamma(1/3 + eps) has
+   PolyGamma[1, 1/3], which the output refuses.  The general summation of
+   Gamma[-z] Gamma[1/100 + ep + z] x^z/Gamma[1/100 + ep] = (1 + x)^(-1/100 - ep) did not end in 35 s, nor that of
+   Gamma[-z] Gamma[3/2 + 100 ep + z] = Gamma(3/2 + 100 ep) 2^(-3/2 - 100 ep), without a power (review of 872a50e) *)
+HalfIntegerGammasQ[Expr_, Eps_Symbol] := Module[{Reduced, Args},
+  (* the ratios of Gamma functions whose arguments differ by integers, Gamma[1/3 + eps]/Gamma[4/3 + eps], are reduced *)
+  Reduced = FunctionExpand[Expr];
+  Args = Cases[Reduced, Gamma[Arg1_] :> (Arg1 /. Eps -> 0), {0, Infinity}];
+  Return[AllTrue[Args, IntegerQ[#] || (Head[#] === Rational && Denominator[#] === 2) &]]];
+
+
 BinomialQ[Integrand_, Eps_Symbol] := Module[{Factors, GammaArgs, IntVars, IntVar, PreFac = 1, MinusCount = 0, Offsets = {},
     KinList = {}, Good = True, A, A0, C1},
   Factors = FactorList1[Integrand];
@@ -343,12 +356,13 @@ BinomialQ[Integrand_, Eps_Symbol] := Module[{Factors, GammaArgs, IntVars, IntVar
       MatchQ[Fac, Power[_, _]] && Fac[[2]] === IntVar && FreeQ[Fac[[1]], IntVar | Eps], AppendTo[KinList, Fac[[1]]],
       True, Good = False],
     {Fac, Factors}];
-  If[! Good || MinusCount =!= 1 || Length[Offsets] =!= 1 || Length[KinList] =!= 1, Return[$Failed]];
+  If[! Good || MinusCount =!= 1 || Length[Offsets] =!= 1 || Length[KinList] > 1, Return[$Failed]];
   A = First[Offsets];
   A0 = A /. Eps -> 0;
   C1 = Coefficient[A, Eps];
-  If[! MatchQ[A0, _Rational] || Denominator[A0] =!= 2 || ! TrueQ[A0 > 0] || ! MatchQ[C1, _Integer | _Rational], Return[$Failed]];
-  Return[<|"Prefactor" -> PreFac, "A" -> A, "X" -> First[KinList], "z" -> IntVar|>]];
+  If[! MatchQ[A0, _Rational] || ! TrueQ[A0 > 0] || ! MatchQ[C1, _Integer | _Rational], Return[$Failed]];
+  If[Denominator[A0] =!= 2 && ! HalfIntegerGammasQ[PreFac Gamma[A], Eps], Return[$Failed]];
+  Return[<|"Prefactor" -> PreFac, "A" -> A, "X" -> If[KinList === {}, 1, First[KinList]], "z" -> IntVar|>]];
 
 
 BinomialExpand[Integrand_, Eps_Symbol, {Lo_Integer, Hi_Integer}] := Module[{Parsed, X, Result, Inv, LowPower},
