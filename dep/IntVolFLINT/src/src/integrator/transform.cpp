@@ -908,7 +908,7 @@ TransformResultSym transform_word_impl(const PolyCtx& ctx,
         LinearFactorization lf_den = linear_factors(p.den(), var_idx,
                                                      zw_tab,
                                                      introduce_algebraic_letters);
-        // MBAnalytica (audit of 2026-11-09): a logarithmic differential needs
+        // MBAnalytica: a logarithmic differential needs
         // EVERY numerator and denominator factor.  A factor that is not linear
         // in the integration variable cannot be dropped: 1/(1+x+y^2+z^2) came
         // out equal to 1/(1+x+y^2), and with algebraic_letters=false the

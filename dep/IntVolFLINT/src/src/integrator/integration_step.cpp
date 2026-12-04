@@ -2152,7 +2152,7 @@ RegulatorSym integration_step(const PolyCtx& ctx,
             // mode.  Same rationale as IntegrationStepFailed.
             throw;
         } catch (const TransformFailed&) {
-            // MBAnalytica (audit of 2026-11-09): a refused transformation
+            // MBAnalytica: a refused transformation
             // (a factor that is not linear in the integration variable).
             // Never rethrown inside the OMP region (escape is UB ->
             // std::terminate): flag it, and the host throws after the
@@ -2393,7 +2393,7 @@ RegulatorSym integration_step(const PolyCtx& ctx,
         throw NonlinearDenominatorUnsupported{nonlinear_den_detail()};   // IVF: carries the named factor
     }
 
-    // MBAnalytica (audit of 2026-11-09): a worker refused a transformation.
+    // MBAnalytica: a worker refused a transformation.
     if (transform_failed_was_set()) {
         throw TransformFailed{};
     }

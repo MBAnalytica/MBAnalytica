@@ -323,7 +323,7 @@ private:
         // optionally signed run of digits, all of it read by stol: the
         // check for a few variable letters let "2*t + 1" and "2*hfPI"
         // through, and stol read their leading 2, so that x^(2*t+1) and
-        // x^(2*Pi) became x^2 (review of f57501b).
+        // x^(2*Pi) became x^2.
         std::string s = exp.leaf_rat().to_string();
         bool integer_literal = !s.empty() && s != "-";
         for (std::size_t i = 0; integer_literal && i < s.size(); ++i) {

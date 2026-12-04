@@ -85,7 +85,7 @@ bool nonlinear_den_was_unsupported();
 void set_nonlinear_den_detail(const std::string& what);
 std::string nonlinear_den_detail();
 
-// MBAnalytica (audit of 2026-11-09): the same post-barrier pattern for a
+// MBAnalytica: the same post-barrier pattern for a
 // refused transformation (TransformFailed, e.g. a factor that is not linear
 // in the integration variable).  Thrown inside the OMP region it escaped as
 // std::terminate (SIGABRT); a worker now sets this flag and returns, and the

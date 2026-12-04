@@ -1580,7 +1580,7 @@ ShuffleList rescale_interval(const PolyCtx& ctx,
     // [-∞, b]: var -> b - var, which takes [-∞, b] to [∞, 0]; with
     // d(var) = -d(new) the integral over [0, ∞) has the coefficient +1.
     // It had -1, the coefficient of the reversed bounds [b, -∞] below:
-    // 1/(1-x)^2 over [-∞, 0] gave -1 instead of 1 (review of f57501b).
+    // 1/(1-x)^2 over [-∞, 0] gave -1 instead of 1.
     if (from_kind == Bound::NEG_INF && to_kind == Bound::FINITE) {
         const Rat b = Rat::parse(ctx, to_str);
         const Rat sub = b - var_rat;

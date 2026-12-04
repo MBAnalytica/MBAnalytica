@@ -80,7 +80,7 @@ option(HF_OPENMP "Enable OpenMP parallelism" ON)
 # this project").  Preset builds masked this by seeding -DHF_MIMALLOC.  Same
 # variable-ordering class as the v1.2.0 GMP/MPFR_STATIC_ARCHIVE CI bug.
 option(HF_MIMALLOC "Link CLI with mimalloc allocator (tst1/tst2 ~10% win)" ON)
-# MBAnalytica 2026-12-03 (review of 872a50e): mimalloc is optional, so an absent mimalloc, or one older than 3.3 (see
+# MBAnalytica 2026-12-03: mimalloc is optional, so an absent mimalloc, or one older than 3.3 (see
 # the link block below), turns HF_MIMALLOC off with a warning instead of failing the configuration; it is looked for
 # here, before every if(HF_MIMALLOC)
 if(HF_MIMALLOC)
