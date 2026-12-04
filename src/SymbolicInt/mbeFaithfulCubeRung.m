@@ -1,6 +1,14 @@
 (* ::Package:: *)
 (* AUTHORSHIP (release R2 + rung, 2026-09-09/10): MBSymbolicInt faithful-cube rung for multi-fold residues. Authors of MBSymbolicInt: Taushif Ahmed, Sumit Banik, Syed Mehedi Hasan, Andreas Rapakoulias. *)
 
+(* the subkernels of the caller of MBEvaluate and the package's own, as MBSymbolicInt.wl defines them: also here, for a
+   kernel that reads this file without the engine (a test, a worker) *)
+If[DownValues[Global`mbaCallerKernels] === {},
+  Global`mbaCallerKernels[] := If[ListQ[Global`$MBAnalyticaCallerKernels] && $KernelID === 0,
+    Intersection[Global`$MBAnalyticaCallerKernels, Kernels[]], {}];
+  Global`mbaOwnKernels[] := If[$KernelID === 0, Complement[Kernels[], Global`mbaCallerKernels[]], {}];
+  Global`mbaCloseOwnKernels[] := (If[# =!= {}, Quiet[CloseKernels[#]]]; Length[#]) &[Global`mbaOwnKernels[]]];
+
 (* mbeFaithfulCubeRung.m -- FAITHFUL CUBE of a multi-fold Mellin-Barnes residue by Barnes-kernel inversion
    (Subtraction route; the general form of the hand derivations of MB3-res2 and MB4-res2/res5, subtraction paper
    sec. "Non-normal-crossing corners", Proposition "Degenerate-residue conversion faithfulness", Template B).
@@ -542,7 +550,7 @@ Module[{},
     If[cj === 0, {}, Table[{pc, piece["Vars"]},
       {pc, Global`fcuLogPiecesBy[cj, Global`fcuSplitLogs[piece, Cases[cj, _Log, {0, Infinity}], cj]]}]]];
   Global`fcuOpsJobsAll[piece_, tasks_List, k_, eps_] :=
-    Join @@ If[Kernels[] =!= {} && Length[tasks] >= 2,
+    Join @@ If[Kernels[] =!= {} && Global`mbaCallerKernels[] === {} && Length[tasks] >= 2,
       With[{p = piece, kk = k, e = eps}, ParallelMap[Function[t, Global`fcuOpsJobs[p, t[[2]], kk, t[[1]], e]], tasks, Method -> "FinestGrained"]],
       Table[Global`fcuOpsJobs[piece, t[[2]], k, t[[1]], eps], {t, tasks}]];
   Global`fcuPieceFallback[piece_, k_, eps_, kminR_] := Module[{Rser, tasks = {}, i0, nM = Length[piece["Moments"]]},
@@ -637,9 +645,15 @@ Module[{},
 
   (* subkernels for the pieces: policy cap, staged loading, integrator scaled to one thread per kernel *)
   Global`fcuLaunchWorkers[verbose_, nMax_Integer] := Module[{cap, nW, ks, dir = Global`$MBStandardDir},
+    (* the pieces go out with ParallelSubmit and ParallelMap, which use every running subkernel: in this kernel while
+       subkernels of the caller run (Global`mbaCallerKernels, MBSymbolicInt.wl) *)
+    If[Global`mbaCallerKernels[] =!= {},
+      Global`$fcuOwnsKernels = False;
+      If[verbose, Print["    [faithful cube] subkernels of the caller run: the pieces are integrated in this kernel"]];
+      Return[{}, Module]];
     If[Kernels[] =!= {},
       Global`$fcuOwnsKernels = False; ks = Kernels[];
-      If[verbose, Print["    [faithful cube] reusing the ", Length[ks], " subkernel(s) of the caller"]],
+      If[verbose, Print["    [faithful cube] reusing the ", Length[ks], " running subkernel(s) of the package"]],
       Global`$fcuOwnsKernels = True;
       cap = If[DownValues[Global`mbtSubkernelCapDynamic] =!= {}, Global`mbtSubkernelCapDynamic[], 8];
       nW = Max[1, Min[cap, Global`$fcuMaxWorkers, nMax]];
@@ -1330,14 +1344,14 @@ Module[{},
         res2 = Global`fcuRunJobs[fb, ks, bankOf, verbose, "cube eps^" <> ToString[k] <> " sub-pieces"];
         If[MemberQ[res2, $Failed],
           If[verbose, Print["    [faithful cube] cube eps^", k, ": ", Count[res2, $Failed], " sub-piece(s) refused -> handler fails closed"]];
-          If[TrueQ[Global`$fcuOwnsKernels], Quiet@CloseKernels[]]; Throw[$Failed, Global`fcu$tag]];
+          If[TrueQ[Global`$fcuOwnsKernels], Global`mbaCloseOwnKernels[]]; Throw[$Failed, Global`fcu$tag]];
         If[verbose, Print["    [faithful cube] fallback replaces ", Length[replacement["Replace"]],
           " original job(s) from ", Length[replacement["Sources"]], " whole structural source(s)"]];
         res = ReplacePart[res, Thread[replacement["Replace"] -> 0]]; res = Append[res, Total[res2]]];
       coefs[k] = Total[res]; Put[coefs[k], bank];
       If[verbose, Print["    [faithful cube] cube eps^", k, " = ", N[Re[coefs[k]], 12], " (", Round[AbsoluteTime[] - tk], " s)"]]],
      {k, kmin, kmaxCube}];
-    If[TrueQ[Global`$fcuOwnsKernels], Quiet@CloseKernels[]];
+    If[TrueQ[Global`$fcuOwnsKernels], Global`mbaCloseOwnKernels[]];
     Module[{tot = Series[pref Sum[coefs[j] eps^j, {j, kmin, kmaxCube}], {eps, 0, ordMax}], out},
       (* 2026-09-11 (campaign, MB5 residue 25): when every cube coefficient in the range vanishes, Series returns the
          plain number 0 and SeriesCoefficient[0, k] stays unevaluated -- a non-Laurent atom that made the family refuse

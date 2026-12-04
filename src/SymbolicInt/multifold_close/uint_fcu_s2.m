@@ -30,6 +30,14 @@
 
    Wraps Global`fcuDress (the rung's hook) only while $fcuS2Beta is True; no package file is edited. *)
 
+(* the subkernels of the caller of MBEvaluate and the package's own, as MBSymbolicInt.wl defines them: also here, for a
+   kernel that reads this file without the engine (a test, a worker) *)
+If[DownValues[Global`mbaCallerKernels] === {},
+  Global`mbaCallerKernels[] := If[ListQ[Global`$MBAnalyticaCallerKernels] && $KernelID === 0,
+    Intersection[Global`$MBAnalyticaCallerKernels, Kernels[]], {}];
+  Global`mbaOwnKernels[] := If[$KernelID === 0, Complement[Kernels[], Global`mbaCallerKernels[]], {}];
+  Global`mbaCloseOwnKernels[] := (If[# =!= {}, Quiet[CloseKernels[#]]]; Length[#]) &[Global`mbaOwnKernels[]]];
+
 If[!TrueQ[Global`$fcuS2Installed],
   If[DownValues[Global`fcuDress]==={},Print["[uint_fcu_s2] faithful-cube rung not loaded -- nothing installed"],
     DownValues[Global`fcuDressOrig]=DownValues[Global`fcuDress]/.HoldPattern[Global`fcuDress]->Global`fcuDressOrig;
@@ -144,7 +152,7 @@ s2cubeTaylor[G_,c2_,dep_]:=Module[{res,out,ks,t0=AbsoluteTime[]},
     If[ks=!={},Quiet@ParallelEvaluate[Global`$IVFValueContract=False;SetEnvironment["MBE_L6_ACCEPT_BASIS"->"1"],ks]]];
   res=Block[{Global`$fcuS2Beta=True,Global`$IVFValueContract=False},
     Quiet@TimeConstrained[Global`fcuResidueLaurent[MBint[G,{{ep->0},c2}],ep,0,dep,True],Max[600,closeSeconds],$Aborted]];
-  If[ks=!={},Quiet@CloseKernels[]];
+  If[ks=!={},Global`mbaCloseOwnKernels[]];
   Print["    [s2cube] faithful cube (slope-two triples): ",Round[AbsoluteTime[]-t0]," s"];
   If[!ListQ[res]||Length[res]=!=dep+1,Return[Failure["S2Cube",<|"Reason"->"faithful cube refused: "<>ToString[Short[res,3],InputForm]|>],Module]];
   out=uintL6Reduce/@res;
@@ -161,7 +169,7 @@ fcuTaylor[G_,c2_,dep_]:=Module[{res,out,ks={},t0=AbsoluteTime[]},
     If[ks=!={},Quiet@ParallelEvaluate[Global`$IVFValueContract=False;SetEnvironment["MBE_L6_ACCEPT_BASIS"->"1"],ks]]];
   res=Block[{Global`$fcuS2Beta=True,Global`$IVFValueContract=False},
     Quiet@TimeConstrained[Global`fcuResidueLaurent[MBint[G,{{ep->0},c2}],ep,0,dep,True],Max[600,closeSeconds],$Aborted]];
-  If[ks=!={},Quiet@CloseKernels[]];
+  If[ks=!={},Global`mbaCloseOwnKernels[]];
   Print["    [fcu] faithful cube: ",Round[AbsoluteTime[]-t0]," s"];
   If[!ListQ[res]||Length[res]=!=dep+1,Return[Failure["FCU",<|"Reason"->"faithful cube refused: "<>ToString[Short[res,3],InputForm]|>],Module]];
   out=uintL6Reduce/@res;

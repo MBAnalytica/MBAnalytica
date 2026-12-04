@@ -68,14 +68,18 @@ Module[{here, root, dep, config, configFile, setting, systemPath, ginshExecutabl
   (* one hyperlogarithm integrator serves both bridges (hf_machinery.m and intvolflint/): the IntVolFLINT fork of
      HyperFLINT 1.2.13, built by make into dep/IntVolFLINT/bin/; the guarded build carries
      dep/IntVolFLINT/patches/transform_nonlinear_guard.patch and serves the u-dependent Subtraction jobs *)
+  (* pinned, else config.m when that file exists (a moved package folder leaves config.m naming the old place), else
+     the build in dep/; the dependency check of MBAnalytica (src/Core/Check.wl) chooses in the same order *)
   Global`$MBStandardHyperFLINTBinary = Which[
     StringQ[Global`$MBStandardHyperFLINTBinary] && FileExistsQ[Global`$MBStandardHyperFLINTBinary],
       Global`$MBStandardHyperFLINTBinary,
-    True, setting["HyperFLINT", FileNameJoin[{dep, "IntVolFLINT", "bin", "hyperflint"}]]];
+    FileExistsQ[setting["HyperFLINT", ""]], setting["HyperFLINT", ""],
+    True, FileNameJoin[{dep, "IntVolFLINT", "bin", "hyperflint"}]];
   Global`$MBStandardHyperFLINTGuardedBinary = Which[
     StringQ[Global`$MBStandardHyperFLINTGuardedBinary] && FileExistsQ[Global`$MBStandardHyperFLINTGuardedBinary],
       Global`$MBStandardHyperFLINTGuardedBinary,
-    True, setting["HyperFLINTGuarded", FileNameJoin[{dep, "IntVolFLINT", "bin", "hyperflint_guarded"}]]];
+    FileExistsQ[setting["HyperFLINTGuarded", ""]], setting["HyperFLINTGuarded", ""],
+    True, FileNameJoin[{dep, "IntVolFLINT", "bin", "hyperflint_guarded"}]];
   Global`$MBStandardHyperFLINTData = FileNameJoin[{dep, "IntVolFLINT", "data", "mzv_reductions.json"}];
 
   (* the Python of the parameter routes: pinned, else config.m, else the package environment .venv, else python3 *)
@@ -166,17 +170,17 @@ Module[{here, root, dep, config, configFile, setting, systemPath, ginshExecutabl
   Global`$MBStandardIntegratorReady = binaryOK;
 
   (* MBAnalytica.wl checks all of this before it loads the engine and explains what is missing; a direct load of the
-     engine stops here *)
+     engine stops here (with a Throw when Global`$MBStandardThrowOnFailure is set, as in load_standard.m) *)
   If[missing =!= {},
     Print["[MBAnalytica] the MBSymbolicInt engine cannot load; missing files:"];
     Scan[Print["  ", #] &, missing];
-    Abort[]];
+    If[TrueQ[Global`$MBStandardThrowOnFailure], Throw[$Failed, "MBStandardLoadFailed"], Abort[]]];
   If[! (StringQ[ginshExecutable] && FileExistsQ[ginshExecutable]),
     Print["[MBAnalytica] the MBSymbolicInt engine cannot load: ginsh (GiNaC) was not found. Install GiNaC and CLN, or set ",
       "$MBStandardGinshExecutable to its path before loading."];
-    Abort[]];
+    If[TrueQ[Global`$MBStandardThrowOnFailure], Throw[$Failed, "MBStandardLoadFailed"], Abort[]]];
   If[! binaryOK,
     Print["[MBAnalytica] the MBSymbolicInt engine cannot load: the HyperFLINT binary ", binary,
       " does not run on this machine. Run make in the MBAnalytica folder."];
-    Abort[]];
+    If[TrueQ[Global`$MBStandardThrowOnFailure], Throw[$Failed, "MBStandardLoadFailed"], Abort[]]];
 ];

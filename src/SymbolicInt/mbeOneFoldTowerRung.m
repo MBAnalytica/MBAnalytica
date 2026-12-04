@@ -1,6 +1,14 @@
 (* ::Package:: *)
 (* AUTHORSHIP (release R2 + rung, 2026-09-08): MBSymbolicInt one-fold tower-closure family rung. Authors of MBSymbolicInt: Taushif Ahmed, Sumit Banik, Syed Mehedi Hasan, Andreas Rapakoulias. *)
 
+(* the subkernels of the caller of MBEvaluate and the package's own, as MBSymbolicInt.wl defines them: also here, for a
+   kernel that reads this file without the engine (a test, a worker) *)
+If[DownValues[Global`mbaCallerKernels] === {},
+  Global`mbaCallerKernels[] := If[ListQ[Global`$MBAnalyticaCallerKernels] && $KernelID === 0,
+    Intersection[Global`$MBAnalyticaCallerKernels, Kernels[]], {}];
+  Global`mbaOwnKernels[] := If[$KernelID === 0, Complement[Kernels[], Global`mbaCallerKernels[]], {}];
+  Global`mbaCloseOwnKernels[] := (If[# =!= {}, Quiet[CloseKernels[#]]]; Length[#]) &[Global`mbaOwnKernels[]]];
+
 (* mbeOneFoldTowerRung.m -- ONE-FOLD TOWER-CLOSURE FAMILY ROUTE, generalised (Subtraction route sidecar).
 
    The sealed core's family handler mbeOneFoldFamilyLaurent (MBSymbolicInt.wl, "ONE-FOLD TOWER CLOSURE ENGINE v2") closes
@@ -224,6 +232,8 @@ Module[{dv, pos, sym, n},
   Global`oftParallelHypExp[jobs_List, eps_, nW_Integer, verbose_] := Module[{have, ks, cfg, ok, res, t0 = AbsoluteTime[]},
     cfg = If[StringQ[Global`$MBStandardDir], FileNameJoin[{Global`$MBStandardDir, "configure_runtime.m"}], ""];
     If[cfg === "" || ! FileExistsQ[cfg], Return[$Failed]];
+    (* ParallelMap uses every running subkernel: serial while subkernels of the caller run (Global`mbaCallerKernels) *)
+    If[Global`mbaCallerKernels[] =!= {}, Return[$Failed]];
     have = Length[Kernels[]];
     If[have < nW, Quiet@Check[LaunchKernels[nW - have], Null]];
     ks = Kernels[];
@@ -245,7 +255,7 @@ Module[{dv, pos, sym, n},
       Quiet@ParallelMap[
         Function[j, {j[[1]], AbsoluteTiming[TimeConstrained[HypExp`HypExp[j[[1]], ep, j[[2]]], bud, $Failed]]}],
         jobs, Method -> "FinestGrained"]];
-    Quiet@CloseKernels[];
+    Global`mbaCloseOwnKernels[];
     If[! ListQ[res] || Length[res] =!= Length[jobs], Return[$Failed]];
     Association @ Map[(#[[1]] -> <|"Seconds" -> #[[2, 1]], "Expansion" -> #[[2, 2]]|>) &, res]];
 

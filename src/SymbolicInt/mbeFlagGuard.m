@@ -92,9 +92,9 @@ Global`mbeFlagGuardWrap[f_Symbol] := If[DownValues[f] === {} || TrueQ[Global`mbe
    was expanded exactly, and the second Barnes lemmas that need it were evaluated.
    The wrapper therefore refuses every expansion that carries the failure marker anywhere (the coefficients below a
    marked one come out as zero), and an expansion of a function of this class, or one with an upper parameter equal to a
-   lower one, unless its coefficients agree with a Cauchy integral on a circle in the regulator, at two exact values of
-   any other symbol (1/3 and 2/7, then 1/7 and 3/11).  A function of this class that cannot be checked (a divergent sum
-   at the argument 1, a value that is no number) is refused.  The refusal is $Failed, which every caller treats as a block
+   lower one, unless its coefficients agree with Cauchy integrals on two circles in the regulator (below), at two exact
+   values of any other symbol (1/3 and 2/7, then 1/7 and 3/11).  A function of this class that cannot be checked (a
+   divergent sum at the argument 1, a value that is no number, a reference that is not accurate enough) is refused.  The refusal is $Failed, which every caller treats as a block
    it could not expand *)
 Global`mbeHypExpParameters[expr_] := Join[
    Cases[{expr}, HypergeometricPFQ[n_List, d_List, z_] :> {n, d, z}, {0, Infinity}],
@@ -103,37 +103,103 @@ Global`mbeHypExpUnreliableQ[expr_, ep_] := AnyTrue[Global`mbeHypExpParameters[ex
    Module[{n0 = nd[[1]] /. ep -> 0, d0 = nd[[2]] /. ep -> 0},
      (AnyTrue[n0, NumericQ[#] && TrueQ[# < 0] && ! IntegerQ[#] &] && AnyTrue[d0, IntegerQ]) ||
        IntersectingQ[Expand[nd[[1]]], Expand[nd[[2]]]]]]];
-(* the radius of the circle: a quarter of the distance to the nearest other singularity in ep of the lower parameters
-   (poles at nonpositive integers) and, at the argument 1, to the boundary of convergence; None when the sum at the
-   argument 1 does not converge at ep = 0 *)
-Global`mbeHypExpRadius[pars_List, ep_] := Module[{dist = {1/10}, ok = True},
-   Do[Module[{den = pd[[2]], num = pd[[1]], z0 = pd[[3]], exc, e0, k},
-       Do[With[{c0 = d /. ep -> 0, kk = Coefficient[Expand[d], ep]},
-           If[NumericQ[c0] && NumericQ[kk] && kk != 0,
-             AppendTo[dist, Min[Map[If[# == 0, Infinity, Abs[#]] &, Table[(-n - c0)/kk, {n, 0, 12}]]]]]], {d, den}];
-       If[TrueQ[z0 == 1],
-         exc = Expand[Total[den] - Total[num]]; e0 = exc /. ep -> 0; k = Coefficient[exc, ep];
-         Which[! NumericQ[e0] || ! TrueQ[e0 > 0], ok = False,
-           NumericQ[k] && k != 0, AppendTo[dist, e0/Abs[k]]]]],
+(* The check of an expansion of this class compares its coefficients, one by one, with the Cauchy integrals
+   (1/64) Sum_j f(r w^j) (r w^j)^-k on two circles, of radii r and r/2, with r a power of 2 between R/8 and R/4.  R is the
+   distance from ep = 0 to the nearest other singularity of the function in ep, found from the parameters with no cutoff:
+   a lower parameter c0 + c1 ep, or the argument of a Gamma function, has poles where it is 0, -1, -2, ...; at the
+   argument 1 the series converges only where the excess of the lower over the upper parameters has a positive real
+   part; and R is at most 1/c, with c the largest coefficient of ep in the parameters (and in the exponents of powers),
+   the scale on which the function changes.  A dependence on ep through anything else makes a check impossible.  A
+   coefficient is accepted when it agrees with the integral on the larger circle to 10^-12 of its size or to 10^-30 of
+   the bound M r^-k of the Cauchy estimate (M the largest value on that circle), and only when the error of the
+   reference, the rounding errors of both integrals and of the coefficient (from the accuracy of the numbers) and the
+   difference between the two circles (which measures the aliasing), is a hundred times below that tolerance; otherwise
+   the block cannot be checked.  Every coefficient is compared, from below the deepest possible pole (the number of
+   lower parameters and Gamma arguments that tend to nonpositive integers) to the highest order of the expansion.
+   The tolerances scale with the regulator: under ep -> ep/lambda the radii scale with the singularities and every
+   coefficient with lambda^-k, together with its tolerance.  Before, one tolerance, 10^-12 of the largest coefficient,
+   served all of them, so that a large pole hid a wrong finite part (with ep -> ep/10^14, 2F1(1 - 2 ep, -1/2 - 3 ep/2;
+   -2 - 3 ep; -1/3) was accepted with 0.954 instead of 0.915 as its coefficient of ep^0), and the poles of a lower
+   parameter were sought among its first 13 values only (for -21 + 100 ep the circle, of radius 9/400, enclosed the poles
+   at ep = 1/100 and -1/100 and gave the coefficients of an annulus) (review of 872a50e) *)
+Global`mbeHypExpLinearQ[p_, ep_] := With[{q = Expand[p]},
+   PolynomialQ[q, ep] && Exponent[q, ep] <= 1 && NumericQ[q /. ep -> 0] && NumericQ[Coefficient[q, ep]]];
+(* the distance from ep = 0 to the nearest pole other than ep = 0 itself of a function with poles where the linear l is
+   a nonpositive integer; Infinity when l does not depend on ep *)
+Global`mbeHypExpPoleDistance[l_, ep_] := Module[{q = Expand[l], c0, c1, n0, ns, ds},
+   c0 = q /. ep -> 0;
+   c1 = Coefficient[q, ep];
+   If[PossibleZeroQ[c1], Return[Infinity, Module]];
+   n0 = Floor[-Re[c0]];
+   ns = Select[Union[{0, n0 - 1, n0, n0 + 1, n0 + 2}], # >= 0 &];
+   ds = Select[Map[Abs[# + c0] &, ns], ! PossibleZeroQ[#] &];
+   Min[ds]/Abs[c1]];
+(* {R, the number of factors that can have a pole at ep = 0}, or None *)
+Global`mbeHypExpSingularities[expr_, ep_] := Catch[Module[{pars, rest, gam, pows, dist = {}, scale = {0}, poles = 0},
+   pars = Global`mbeHypExpParameters[expr];
+   Do[Module[{num = pd[[1]], den = pd[[2]], z = pd[[3]], exc},
+       If[! FreeQ[z, ep] || ! NumericQ[z] || ! AllTrue[Join[num, den], Global`mbeHypExpLinearQ[#, ep] &],
+         Throw[None, "mbeHypExpSingularities"]];
+       If[Length[num] > Length[den] + 1 && ! PossibleZeroQ[z], Throw[None, "mbeHypExpSingularities"]];
+       Do[AppendTo[dist, Global`mbeHypExpPoleDistance[d, ep]];
+         If[With[{d0 = Expand[d] /. ep -> 0}, IntegerQ[d0] && d0 <= 0], poles++], {d, den}];
+       scale = Join[scale, Map[Abs[Coefficient[Expand[#], ep]] &, Join[num, den]]];
+       If[Length[num] === Length[den] + 1 && TrueQ[z == 1],
+         exc = Expand[Total[den] - Total[num]];
+         If[! TrueQ[Re[exc /. ep -> 0] > 0], Throw[None, "mbeHypExpSingularities"]];
+         If[! PossibleZeroQ[Coefficient[exc, ep]], AppendTo[dist, Re[exc /. ep -> 0]/Abs[Coefficient[exc, ep]]]]]],
      {pd, pars}];
-   If[ok, Min[dist]/4, None]];
-(* True when the expansion agrees with the Cauchy integral at both points, False when it disagrees, None when no check
+   rest = expr /. {_HypergeometricPFQ -> 1, _Hypergeometric2F1 -> 1};
+   gam = Cases[{rest}, Gamma[g_] :> g, {0, Infinity}];
+   If[! AllTrue[gam, Global`mbeHypExpLinearQ[#, ep] &], Throw[None, "mbeHypExpSingularities"]];
+   Do[AppendTo[dist, Global`mbeHypExpPoleDistance[g, ep]];
+     If[With[{g0 = Expand[g] /. ep -> 0}, IntegerQ[g0] && g0 <= 0], poles++];
+     AppendTo[scale, Abs[Coefficient[Expand[g], ep]]], {g, gam}];
+   rest = rest /. _Gamma -> 1;
+   pows = Cases[{rest}, Power[b_, e_] /; FreeQ[b, ep] && ! FreeQ[e, ep] :> {b, e}, {0, Infinity}];
+   If[! AllTrue[pows, NumericQ[#[[1]]] && ! PossibleZeroQ[#[[1]]] && Global`mbeHypExpLinearQ[#[[2]], ep] &],
+     Throw[None, "mbeHypExpSingularities"]];
+   scale = Join[scale, Map[Abs[Coefficient[Expand[#[[2]]], ep]] Max[1, Ceiling[Abs[N[Log[#[[1]]]]]]] &, pows]];
+   rest = rest /. Power[b_, e_] /; FreeQ[b, ep] && ! FreeQ[e, ep] -> 1;
+   If[! PolynomialQ[Expand[rest], ep], Throw[None, "mbeHypExpSingularities"]];
+   If[Max[scale] > 0, AppendTo[dist, 1/Max[scale]]];
+   {If[dist === {}, 1, Min[dist]], poles}], "mbeHypExpSingularities"];
+(* the coefficients k of ks of the Cauchy integral on the circle of radius rho with nn nodes, their rounding errors and
+   the largest absolute value on the circle; None when a value is no number *)
+Global`mbeHypExpCauchy[e1_, ep_, rho_, nn_Integer, ks_List] := Module[{nodes, vals, coef},
+   nodes = Table[rho Exp[2 Pi I j/nn], {j, 0, nn - 1}];
+   vals = Quiet[Map[N[e1 /. ep -> #, 60] &, nodes]];
+   If[! VectorQ[vals, NumberQ] || ! AllTrue[vals, Precision[#] =!= MachinePrecision &], Return[None, Module]];
+   coef = Map[Function[k, Total[vals nodes^(-k)]/nn], ks];
+   {coef, Map[Global`mbeHypExpError, coef], Max[Map[SetPrecision[Abs[#], Infinity] &, vals]]}];
+(* the absolute error of a number, from its accuracy; 0 for an exact number *)
+Global`mbeHypExpError[q_] := If[Precision[q] === Infinity, 0, 10^(-Accuracy[q])];
+(* True when the expansion agrees with the Cauchy integrals at both points, False when it disagrees, None when no check
    is possible *)
 Global`mbeHypExpCheck[expr_, ep_, res_, depth_Integer] := Catch[Module[{syms, points, verdicts},
    syms = Complement[Cases[{expr}, s_Symbol /; Context[s] =!= "System`", {0, Infinity}], {ep}];
    points = If[syms === {}, {{}}, {Thread[syms -> Take[Join[{1/3, 2/7}, Range[Length[syms]]/(5 Length[syms] + 3)], Length[syms]]],
      Thread[syms -> Take[Join[{1/7, 3/11}, Range[Length[syms]]/(7 Length[syms] + 2)], Length[syms]]]}];
-   verdicts = Map[Function[pt, Module[{e1 = expr /. pt, r1 = Expand[Normal[res] /. pt], rad, nodes, vals, refc, got},
-       rad = Global`mbeHypExpRadius[Global`mbeHypExpParameters[e1], ep];
-       If[rad === None, Throw[None, "mbeHypExpCheck"]];
-       nodes = Table[rad Exp[2 Pi I j/64], {j, 0, 63}];
-       vals = Quiet[Map[N[e1 /. ep -> #, 60] &, nodes]];
-       If[! VectorQ[vals, NumberQ], Throw[None, "mbeHypExpCheck"]];
-       refc = Table[Total[vals nodes^(-k)]/64, {k, -6, depth}];
-       got = Quiet[Table[N[Coefficient[r1, ep, k], 40], {k, -6, depth}]];
+   verdicts = Map[Function[pt, Module[{e1 = expr /. pt, r1 = Expand[Normal[res] /. pt], sing, rho, low, high, ks, c1, c2, got},
+       sing = Global`mbeHypExpSingularities[e1, ep];
+       If[sing === None, Throw[None, "mbeHypExpCheck"]];
+       rho = 2^Floor[Log2[N[First[sing]/4, 30]]];
+       {low, high} = If[r1 === 0, {0, 0}, {Exponent[r1, ep, Min], Exponent[r1, ep]}];
+       If[! IntegerQ[low] || ! IntegerQ[high] || ! PolynomialQ[Expand[r1 ep^(-Min[0, low])], ep], Throw[None, "mbeHypExpCheck"]];
+       ks = Range[Min[low, -Max[6, Last[sing] + 2]], Max[depth, high]];
+       c1 = Global`mbeHypExpCauchy[e1, ep, rho, 64, ks];
+       c2 = Global`mbeHypExpCauchy[e1, ep, rho/2, 64, ks];
+       If[c1 === None || c2 === None, Throw[None, "mbeHypExpCheck"]];
+       got = Quiet[Map[N[Coefficient[r1, ep, #], 40] &, ks]];
        If[! VectorQ[got, NumberQ], Throw[None, "mbeHypExpCheck"]];
-       TrueQ[Max[Abs[got - refc]] <= 10^-12 Max[1, Max[Abs[refc]]]]]], points];
-   AllTrue[verdicts, TrueQ]], "mbeHypExpCheck"];
+       MapThread[Function[{k, a, b, ea, eb, g},
+           Module[{ca = SetPrecision[a, Infinity], tol, err},
+             tol = N[10^-12 Abs[ca] + 10^-30 c1[[3]] rho^(-k), 20];
+             err = N[Abs[ca - SetPrecision[b, Infinity]] + ea + eb + Global`mbeHypExpError[g], 20];
+             If[! TrueQ[err <= tol/100], Throw[None, "mbeHypExpCheck"]];
+             TrueQ[N[Abs[SetPrecision[g, Infinity] - ca], 20] <= tol]]],
+         {ks, c1[[1]], c2[[1]], c1[[2]], c2[[2]], got}]]], points];
+   AllTrue[Flatten[verdicts], TrueQ]], "mbeHypExpCheck"];
 Global`mbeHypExpWrapReliability[] := If[DownValues[HypExp`HypExp] === {} || TrueQ[Global`$mbeHypExpReliabilityWrapped], False,
    Global`$mbeHypExpReliabilityWrapped = True;
    With[{prot = MemberQ[Attributes[HypExp`HypExp], Protected]},

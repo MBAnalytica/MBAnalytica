@@ -108,6 +108,16 @@ If[DownValues[Global`IntVolIntegrate] =!= {},
    are distinct atoms from PolyLogTools`t, PolyLogTools`u. *)
 Off[General::shdw]
 
+(* the subkernels of the caller of MBEvaluate (Global`$MBAnalyticaCallerKernels, set by MBEvaluate; none when the engine
+   is called directly): the engine loads nothing into them, sends them no work and never closes them.  Its pools are its
+   own subkernels, and a step that distributes its work over every running subkernel (ParallelMap, ParallelSubmit, a
+   shared function) runs in this kernel while subkernels of the caller run (review of 872a50e: ExpandInt and Subtraction
+   closed them).  Subkernels of a subkernel cannot be launched, so a worker has none of either kind *)
+Global`mbaCallerKernels[] := If[ListQ[Global`$MBAnalyticaCallerKernels] && $KernelID === 0,
+  Intersection[Global`$MBAnalyticaCallerKernels, Kernels[]], {}];
+Global`mbaOwnKernels[] := If[$KernelID === 0, Complement[Kernels[], Global`mbaCallerKernels[]], {}];
+Global`mbaCloseOwnKernels[] := (If[# =!= {}, Quiet[CloseKernels[#]]]; Length[#]) &[Global`mbaOwnKernels[]];
+
 BeginPackage["MBAnalytica`SymbolicInt`"]
 
 
@@ -655,8 +665,10 @@ $mbtFailedPieces = {};
    value computed before the poles of the one-fold closer were read at eps = 0, the safe probes of the faithful cubes,
    the proved signs of Abs, the exact exponents of the native parser and the reflected last folds of the untouched
    source (review of f57501b); v8 (2026-11-25) every value that a piece worker computed with HarmonicSums loaded, and
-   every value with a HypExp block of the class that HypExp does not expand reliably (review of 6aa6797). *)
-$mbtCacheVersion = 8;
+   every value with a HypExp block of the class that HypExp does not expand reliably (review of 6aa6797); v9 (2026-12-03)
+   every value with a HypExp block that the check of its eps coefficients accepted with one tolerance for them all, or
+   with a radius past the nearest singularity of the block (review of 872a50e). *)
+$mbtCacheVersion = 9;
 (* the SHA-256 hashes of the native integrators (the plain and the guarded HyperFLINT), the dependencies and the code of
    the engine are part of every piece key, so that a value computed by another build of the integrators, of a dependency
    or of the engine itself is never reused (2026-11-09).  The keys of the pieces named the integrators and the
@@ -814,7 +826,7 @@ mbtMBSymbolicIntDiskPut[hashKey_String, value_] := Module[{f},
     DumpSave[f, mbtMBSymbolicIntCachedVal];
     ClearAll[mbtMBSymbolicIntCachedVal], Null]];
 
-mbtInitParallel[] := If[!TrueQ[$mbtParallelReady] && TrueQ[$mbtUseParallel],
+mbtInitParallel[] := If[!TrueQ[$mbtParallelReady] && TrueQ[$mbtUseParallel] && Global`mbaCallerKernels[] === {},
   Module[{t0, currK, brPath = $mbtBarnesRoutinesPath, log},
     t0 = AbsoluteTime[];
     currK = Length[Kernels[]];
@@ -851,6 +863,7 @@ mbtInitPieceKernels[nSpec_] := Module[
     IntegerQ[nSpec] && nSpec > 0, nSpec,
     True, 0];
   If[n <= 0, Return[False]];
+  If[Global`mbaCallerKernels[] =!= {}, Return[False]];   (* the subkernels of the caller get nothing (at the top) *)
   If[pkgPath === "" || pkgPath === $Failed || ! FileExistsQ[pkgPath],
     If[! TrueQ[Global`$mbtQuietStdout], WriteString["stdout", "  [PieceKernels] cannot locate package file; serial.\n"]];
     Return[False]];
@@ -1008,7 +1021,8 @@ mbtClosePiecesParallel[integ_List, ctrs_List, vars_List, epsFacs_List, pkSpec_] 
 mbtDoAllBarnesPar[intlist_List, progressive_:False, bound_:1] :=
   Module[{result, previous = {}, limit = 1, others, parOpts,
           MBDim, EI, DB1, DB2, MBM, fallback},
-    If[!TrueQ[$mbtUseParallel] || Length[intlist] == 0,
+    (* serial while subkernels of the caller run (Global`mbaCallerKernels, at the top) *)
+    If[!TrueQ[$mbtUseParallel] || Length[intlist] == 0 || Global`mbaCallerKernels[] =!= {},
        Return[BarnesRoutines`DoAllBarnes[intlist, progressive, bound]]];
     mbtInitParallel[];
     MBDim = BarnesRoutines`MBDimension;

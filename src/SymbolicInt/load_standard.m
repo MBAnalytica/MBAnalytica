@@ -26,6 +26,9 @@
    - The Subtraction route (Route -> "Subtraction") is served by the one-fold tower-closure rung
      mbeOneFoldTowerRung.m and the faithful-cube rung mbeFaithfulCubeRung.m. *)
 
+(* a missing file or an incomplete package stops the load.  With Global`$MBStandardThrowOnFailure set (MBEvaluate, which
+   loads the engine with aborts held back until the load has finished, so that an Abort[] would let the load go on past
+   it) it stops with Throw[$Failed, "MBStandardLoadFailed"]; otherwise, as the workers load it, with Abort[] *)
 Off[General::shdw];
 Module[{here, configure, polyLogTools, mathCandidates, mathExecutable, hplPlain, hplPM, hplMZVMax, rung},
   here = DirectoryName[ExpandFileName[$InputFileName]];
@@ -62,13 +65,16 @@ Module[{here, configure, polyLogTools, mathCandidates, mathExecutable, hplPlain,
 
   (* IntVolFLINT strategy hook (default ON; opt-out: env IVF_HOOK=0 or Global`$IVFUseIntVolFLINT = False before
      this loader).  The decision is exported as IVF_HOOK so that PieceKernels workers follow the master. *)
+  (* no CheckAbort around the hook (review of 872a50e): MBEvaluate loads the engine with aborts and time limits held
+     back until the load has finished (AbortProtect), and a CheckAbort here let one in part way through the hook, which
+     was then left half installed for the rest of the session; none of the hook's files aborts when it loads *)
   If[! TrueQ[Global`$mbeSkipEngines] && Environment["IVF_HOOK"] =!= "0" && Global`$IVFUseIntVolFLINT =!= False,
-    Quiet@CheckAbort[
+    Quiet[
       (If[! ValueQ[Global`$IVFUseIntVolFLINT], Global`$IVFUseIntVolFLINT = True];
        Get[FileNameJoin[{here, "intvolflint", "ivf_machinery.m"}]];
        Global`$ivfBin = Global`$MBStandardHyperFLINTBinary;
        Get[FileNameJoin[{here, "intvolflint", "ivf_dispatch_hook.m"}]];
-       Get[FileNameJoin[{here, "intvolflint", "ivf_ext_finitepart_gconv.m"}]]), Null];
+       Get[FileNameJoin[{here, "intvolflint", "ivf_ext_finitepart_gconv.m"}]])];
     If[DownValues[Global`IVFPrevIntVolIntegrate] === {} || DownValues[Global`IVFOrigIntegrateCube] === {},
       Print["[MB_standard] IntVolFLINT hook FAILED to install \[LongDash] old engine chain in force"]]];
   SetEnvironment["IVF_HOOK" -> If[TrueQ[Global`$IVFUseIntVolFLINT], "1", "0"]];
@@ -102,7 +108,7 @@ Module[{here, configure, polyLogTools, mathCandidates, mathExecutable, hplPlain,
 
   (* ---- the class-handler rungs (sidecars wrapping saved definitions; the sealed core is never edited) ---- *)
   Do[rung = FileNameJoin[{here, r}];
-     If[FileExistsQ[rung], Quiet@Get[rung], Print["[MB_standard] ERROR: rung missing: ", r]; Abort[]],
+     If[FileExistsQ[rung], Quiet@Get[rung], Print["[MB_standard] ERROR: rung missing: ", r]; If[TrueQ[Global`$MBStandardThrowOnFailure], Throw[$Failed, "MBStandardLoadFailed"], Abort[]]],
     {r, {"mbeReflZero.m", "mbeAffineBellRung.m", "mbeTwoVarPsiRung.m", "mbeLevel6Reduce.m", "mbeBarnesPreReduce.m",
          "mbeBarnes2PsiReduce.m", "mbeResonantResolve.m", "mbeFaithfulCubeRung.m", "mbeOneFoldTowerRung.m",
          (* release R3 (29 September 2026): the rungs of the general multifold handler of the Subtraction route --
@@ -138,7 +144,7 @@ Module[{here, configure, polyLogTools, mathCandidates, mathExecutable, hplPlain,
   If[FileExistsQ[rung], Quiet@Get[rung];
     If[!ValueQ[Global`$mfhAutoInstall], Global`$mfhAutoInstall = True];
     If[TrueQ[Global`$mfhAutoInstall] && DownValues[Global`mfhInstall] =!= {}, Global`mfhInstall[]],
-    Print["[MB_standard] ERROR: rung missing: mbeMultifoldHandler.m"]; Abort[]];
+    Print["[MB_standard] ERROR: rung missing: mbeMultifoldHandler.m"]; If[TrueQ[Global`$MBStandardThrowOnFailure], Throw[$Failed, "MBStandardLoadFailed"], Abort[]]];
 
   (* ---- release R3.1: parallel residues of the Subtraction family route (mbeResidueStore.m) ----
      the closed multi-fold residues go to a store under .cache/oft_residues (key: code state, residue, orders); for a
@@ -146,7 +152,7 @@ Module[{here, configure, polyLogTools, mathCandidates, mathExecutable, hplPlain,
      the resource policy) close them in other orders while this kernel runs the family route and reads what they
      closed.  Global`$oftResidueStore = False before loading keeps the family route of release R3. *)
   rung = FileNameJoin[{here, "mbeResidueStore.m"}];
-  If[FileExistsQ[rung], Get[rung], Print["[MB_standard] ERROR: rung missing: mbeResidueStore.m"]; Abort[]];
+  If[FileExistsQ[rung], Get[rung], Print["[MB_standard] ERROR: rung missing: mbeResidueStore.m"]; If[TrueQ[Global`$MBStandardThrowOnFailure], Throw[$Failed, "MBStandardLoadFailed"], Abort[]]];
 
   (* ---- the package switches survive an interrupted call (mbeFlagGuard.m) ----
      HPL and HypExp change their automatic-conversion switches globally during a call and restore them at its end; a
@@ -154,7 +160,7 @@ Module[{here, configure, polyLogTools, mathCandidates, mathExecutable, hplPlain,
      routines by their saved definitions and gives the handler and the workers a reset to the values found here, at
      the end of the loader. *)
   rung = FileNameJoin[{here, "mbeFlagGuard.m"}];
-  If[FileExistsQ[rung], Get[rung], Print["[MB_standard] ERROR: rung missing: mbeFlagGuard.m"]; Abort[]];
+  If[FileExistsQ[rung], Get[rung], Print["[MB_standard] ERROR: rung missing: mbeFlagGuard.m"]; If[TrueQ[Global`$MBStandardThrowOnFailure], Throw[$Failed, "MBStandardLoadFailed"], Abort[]]];
 
   hplPlain = Quiet@Check[HPL`Private`MinimalSetLoaded, {}];
   hplPM = Quiet@Check[HPL`Private`MinimalSetpmLoaded, {}];
@@ -163,7 +169,7 @@ Module[{here, configure, polyLogTools, mathCandidates, mathExecutable, hplPlain,
     "MZVTableMaximumWeight" -> hplMZVMax|>;
   If[hplPlain =!= Range[2, 10] || hplPM =!= Range[2, 10] || hplMZVMax =!= 10,
     Print["[MB_standard] ERROR: weight-10 extension did not load completely: ", Global`$MBStandardHigherWeightStatus];
-    Abort[]];
+    If[TrueQ[Global`$MBStandardThrowOnFailure], Throw[$Failed, "MBStandardLoadFailed"], Abort[]]];
 
   Global`$MBStandardLoaded = True;
   Print["[MB_standard] MBSymbolicInt, Standard route (R3; parameter extension 2026-09-21; general multifold handler 2026-09-29). Authors: Taushif Ahmed, Sumit Banik, Syed Mehedi Hasan, Andreas Rapakoulias."];

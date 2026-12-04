@@ -4,7 +4,7 @@
 gbjSchema="gauss-branch-jobs-20260912a";
 gbjDependencies[]={"mbeSharedAffineGaussRung.m","mbeSharedAffineStarRung.m",
   "mbeSharedAffinePairRung.m","mbeGaussBranchJobs.m","mbeFixedLetterGPLRung.m",
-  "mbeRegularHPLBoundaryRung.m","mbeAbelTowerRung.m","mbeHypExpBlockBank.m"};
+  "mbeRegularHPLBoundaryRung.m","mbeAbelTowerRung.m","mbeHypExpBlockBank.m","mbeFlagGuard.m"};
 gbjImplementation[]:=Module[{files=FileNameJoin[{Global`$MBStandardDir,#}]&/@gbjDependencies[]},
   If[ListQ[Global`mbSerialDependencyFiles],files=Join[files,Global`mbSerialDependencyFiles]];
   {$Version,Table[{file,If[FileExistsQ[file],FileHash[file,"SHA256"],Missing["Absent"]]},

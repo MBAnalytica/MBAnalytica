@@ -10,6 +10,14 @@
    closeTerm[g, ctr]      -> <|"Laurent" -> exact Laurent of int_ctr g through eps^T, "Pieces", "Gates", "Stabilization"|>
                             or Failure[..] (stabilization + prefactor split + taylor + gates I_0, I_1). *)
 
+(* the subkernels of the caller of MBEvaluate and the package's own, as MBSymbolicInt.wl defines them: also here, for a
+   kernel that reads this file without the engine (a test, a worker) *)
+If[DownValues[Global`mbaCallerKernels] === {},
+  Global`mbaCallerKernels[] := If[ListQ[Global`$MBAnalyticaCallerKernels] && $KernelID === 0,
+    Intersection[Global`$MBAnalyticaCallerKernels, Kernels[]], {}];
+  Global`mbaOwnKernels[] := If[$KernelID === 0, Complement[Kernels[], Global`mbaCallerKernels[]], {}];
+  Global`mbaCloseOwnKernels[] := (If[# =!= {}, Quiet[CloseKernels[#]]]; Length[#]) &[Global`mbaOwnKernels[]]];
+
 (* u-aware: powers of the external parameter (u, 1-u) are not Mellin poles; $uSym = the parameter symbol or None *)
 If[!ValueQ[$uSym],$uSym=None];
 uStrip[f_]:=If[$uSym===None,f,f/.{Power[b_,_]/;!FreeQ[b,$uSym]:>1,b_/;(b===$uSym||b===1-$uSym||b===-1+$uSym):>1}];
@@ -164,6 +172,9 @@ stopWorkers[pending_List,ks_List,pids_List,label_String]:=If[pending=!={},
     Print["    [",label,"] deadline: ",Length[pending]," worker(s) still busy -> processes ",known," ended",
       If[unknown=!={},"; "<>ToString[Length[unknown]]<>" without a process id -> aborted",""]];
     killTree/@known;
+    (* AbortKernels[] aborts every subkernel: while subkernels of the caller run, the workers without a process id are
+       closed instead (they are this call's own) *)
+    If[unknown=!={}&&Global`mbaCallerKernels[]=!={},Quiet@CloseKernels[unknown];unknown={}];
     If[unknown=!={},
       Quiet@AbortKernels[];Pause[3];
       Do[Module[{ok=False,t1=AbsoluteTime[]},
@@ -179,7 +190,8 @@ ladderParallel[pcs_List,nW_Integer]:=Module[{job,n=Length[pcs],ks,got,cap,worker
   Do[Put[<|"F"->pcs[[k,1]],"Contour"->pcs[[k,2]]|>,FileNameJoin[{job,"p_"<>IntegerString[k,10,4]<>".m"}]],{k,n}];
   worker=FileNameJoin[{$closeLibDir,If[TrueQ[$useBnWorker],"uint_piece_worker_bn.m","uint_ladder_worker.m"]}];
   cap=Min[nW,n,If[DownValues[Global`mbtSubkernelCapDynamic]=!={},Max[1,Global`mbtSubkernelCapDynamic[]],nW]];
-  Quiet@CloseKernels[];Quiet@Check[LaunchKernels[cap],Null];ks=Kernels[];got=Length[ks];
+  (* the subkernels of the caller are left alone (Global`mbaCallerKernels, MBSymbolicInt.wl) *)
+  Global`mbaCloseOwnKernels[];Quiet@Check[LaunchKernels[cap],Null];ks=Global`mbaOwnKernels[];got=Length[ks];
   Print["    [ladder-par] ",n," piece(s) on ",got," subkernel worker(s) (job ",FileNameTake[job],", stopped after ",$ladderJobSeconds," s without a new result)"];
   If[got==0,Return[ConstantArray[Missing["ladder"],n],Module]];
   pids=Quiet@Check[ParallelEvaluate[$ProcessID,ks],ConstantArray[None,got]];
@@ -197,7 +209,7 @@ ladderParallel[pcs_List,nW_Integer]:=Module[{job,n=Length[pcs],ks,got,cap,worker
   With[{w=worker},Do[Quiet@Parallel`Developer`Send[k,Quiet@Check[Get[w],$Failed]],{k,ks}]];
   pending=waitWorkers[ks,$ladderJobSeconds,"ladder-par",job,True];
   stopWorkers[pending,ks,pids,"ladder-par"];
-  Quiet@CloseKernels[];
+  Global`mbaCloseOwnKernels[];
   res=Table[Module[{rf=FileNameJoin[{job,"r_"<>IntegerString[k,10,4]<>".m"}],r},
       r=If[FileExistsQ[rf],Quiet@Check[Get[rf],$Failed],$Failed];
       If[AssociationQ[r]&&r["status"]==="Clean"&&exactQ[r["value"]],r["value"],Missing["ladder"]]],{k,n}];

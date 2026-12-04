@@ -20,7 +20,8 @@ If[!ValueQ[$diogLog],$diogLog={}];
 diogEnsure[]:=Module[{},
   If[$diogKernel===None||!MemberQ[Kernels[],$diogKernel],
     $diogKernel=First[LaunchKernels[1]];
-    ParallelEvaluate[SetDirectory[$diogPath];Quiet[Get["DIOGENES.wl"]];SetDirectory[$HomeDirectory],$diogKernel]];
+    (* the values are inserted: nothing is distributed while subkernels of the caller of MBEvaluate run (review of 872a50e) *)
+    With[{p=$diogPath},ParallelEvaluate[SetDirectory[p];Quiet[Get["DIOGENES.wl"]];SetDirectory[$HomeDirectory],$diogKernel]]];
   $diogKernel];
 diogFail[why_]:=(AppendTo[$diogLog,why];$Failed);
 (* the spool client: $diogServiceSpool = the directory served by diog_service.wls (heartbeat service_alive.txt) *)
@@ -49,8 +50,9 @@ diogExpand[qq_,ep_,depth_Integer,radial_:None]:=Catch[Module[{num,den,arg,c,zz=G
      path when no service is running *)
   res=If[diogServiceQ[],diogServiceExpand[req,depth],
     diogEnsure[];
-    ParallelEvaluate[Quiet@TimeConstrained[Normal[DIOGENES`ExpandHypergeometry[req,eD,depth]],$diogBudget,$Failed],$diogKernel]];
-  If[res===$Failed||!FreeQ[res,HypergeometricPFQ|DIOGENES`HypergeometricPFQHold|$Aborted],Throw[diogFail["DIOGENES did not expand the block"],"dg"]];
+    With[{rq=req,ee=eD,dd=depth,bb=$diogBudget},
+      ParallelEvaluate[Quiet@TimeConstrained[Normal[DIOGENES`ExpandHypergeometry[rq,ee,dd]],bb,$Failed],$diogKernel]]];
+  If[res===$Failed||!FreeQ[res,HypergeometricPFQ|DIOGENES`HypergeometricPFQHold|DIOGENES`ExpandHypergeometry|$Aborted],Throw[diogFail["DIOGENES did not expand the block"],"dg"]];
   (* Case C square roots; any other variable change refuses *)
   res=res/.{DIOGENES`z2[2,zz]:>Sqrt[zz]};
   If[!FreeQ[res,DIOGENES`z1|DIOGENES`z2|DIOGENES`z3|DIOGENES`z4|DIOGENES`f],Throw[diogFail["variable change outside cases A, C"],"dg"]];

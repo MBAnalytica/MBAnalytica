@@ -10,6 +10,15 @@ $PSNativeRetrySeconds::usage="Time allowed per native variable ordering in the s
 $PSNativeRetryBudget::usage="Wall-clock budget of the second native pass of one batch (default 2400 s).";
 PSNativeEngine::usage="PSNativeEngine[] is the hyperlogarithm integrator of the parameter Subtraction ladder: the guarded build Global`$MBStandardHyperFLINTGuardedBinary (a letter factor that is not linear in the integration variable refuses the word transformation instead of being dropped) when it is installed, else Global`$ivfBin.";
 Begin["`Private`"];
+
+(* the subkernels of the caller of MBEvaluate and the package's own, as MBSymbolicInt.wl defines them: also here, for a
+   kernel that reads this file without the engine (a test, a worker) *)
+If[DownValues[Global`mbaCallerKernels] === {},
+  Global`mbaCallerKernels[] := If[ListQ[Global`$MBAnalyticaCallerKernels] && $KernelID === 0,
+    Intersection[Global`$MBAnalyticaCallerKernels, Kernels[]], {}];
+  Global`mbaOwnKernels[] := If[$KernelID === 0, Complement[Kernels[], Global`mbaCallerKernels[]], {}];
+  Global`mbaCloseOwnKernels[] := (If[# =!= {}, Quiet[CloseKernels[#]]]; Length[#]) &[Global`mbaOwnKernels[]]];
+
 $codeDirectory=DirectoryName[ExpandFileName[$InputFileName]];
 (* release R3.1 (4 October 2026): 60 s, was 45 s -- the native limit of the high-fold ladder, so that a candidate the
    high-fold ladder skips as already refused here was integrated under the same limit *)
@@ -30,17 +39,19 @@ psPython[]:=If[StringQ[Global`$MBStandardPythonExecutable],Global`$MBStandardPyt
    Returns jobId -> the rung's result; the caller applies the exact contract and records the trace as before. *)
 psLastFoldOne[dir_String,fid_String,eng_String,es_,tl_]:=Quiet@TimeConstrained[MBExactLastFold`mbeExactLastFold[dir,fid,"Log"->(Null&),
  "Write"->True,"Engine"->eng,"EngineSeconds"->es,"RequireCertificate"->True],tl,$TimedOut];
-(* the workers: the caller's pool when there is one, else workers launched by this call.  Every worker takes the next job
-   from a queue in this kernel, so that a long job does not hold back the others.  Every exit, also a time limit or an
-   abort of the caller, restores the directory of every worker of the caller's pool and closes every worker that this
-   call launched: the launched workers ran on with their jobs after a time limit, and the workers of the caller's pool
-   kept the directory of the release (review of f57501b).  The caller's pool is used as before (the policy cap of new
-   subkernels leaves no room beside it, and the last folds would run one after another).  Without two workers, the jobs
-   run in this kernel *)
+(* the workers: the running subkernels of the package (the pool of an enclosing step) when there are any, else workers
+   launched by this call.  Every worker takes the next job from a queue in this kernel, so that a long job does not hold
+   back the others.  Every exit, also a time limit or an abort of the caller, restores the directory of every worker of
+   that pool and closes every worker that this call launched: the launched workers ran on with their jobs after a time
+   limit, and the workers of that pool kept the directory of the release (review of f57501b).  That pool is used as
+   before (the policy cap of new subkernels leaves no room beside it, and the last folds would run one after another).
+   Without two workers, the jobs run in this kernel *)
 psQueue={};
 psNextJob[]:=If[psQueue==={},None,With[{f=First[psQueue]},psQueue=Rest[psQueue];f]];
 psLastFoldMany[dir_String,fids_List,eng_String,es_,tl_]:=Module[{res=<||>,before,cap,nW,base=Global`$MBStandardDir,saved={}},
- If[Length[fids]>=2&&!TrueQ[Global`$psLastFoldSerial]&&StringQ[base]&&DirectoryQ[base],
+ (* while subkernels of the caller run (Global`mbaCallerKernels, MBSymbolicInt.wl) the jobs run in this kernel: the
+    job queue is a shared function, which is installed in every subkernel (review of 872a50e) *)
+ If[Length[fids]>=2&&!TrueQ[Global`$psLastFoldSerial]&&StringQ[base]&&DirectoryQ[base]&&Global`mbaCallerKernels[]==={},
   before=Kernels[];
   WithCleanup[
    If[before=!={},

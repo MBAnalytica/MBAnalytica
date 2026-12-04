@@ -3,12 +3,17 @@
    a later timeout therefore does not erase earlier work.  Deeper expansions may supply exact prefixes. *)
 (* 20261125a: the expansions with the failure marker of HypExp, and those of the class that HypExp does not expand
    reliably (mbeFlagGuard.m), are no longer kept (review of 6aa6797) *)
-hbbSchema = "20261125a";
+(* 20261203a: the HypExp guard checks each coefficient of the class on its own scale, with the nearest singularity found
+   with no cutoff; the hash of the guard is part of every key, so that an expansion that an older guard accepted is never
+   reused (review of 872a50e) *)
+hbbSchema = "20261203a";
+hbbGuardFile = FileNameJoin[{DirectoryName[$InputFileName], "mbeFlagGuard.m"}];
 hbbSettings[] := {HPL`$HPLAnalyticContinuationSign, HPL`$HPLAutoConvertToKnownFunctions,
   HPL`$HPLAutoReduceToMinimalSet, HPL`$HPLAutoProductExpand, HPL`$HPLAutoLogExtract,
   HPL`$HPLAutoConvertToSimplerArgument};
 hbbEngine[] := hbbEngine[] = {$Version, Table[With[{ff = Quiet@FindFile[pkg]},
-  If[StringQ[ff] && FileExistsQ[ff], FileHash[ff, "SHA256"], pkg]], {pkg, {"HypExp`", "HPL`"}}]};
+  If[StringQ[ff] && FileExistsQ[ff], FileHash[ff, "SHA256"], pkg]], {pkg, {"HypExp`", "HPL`"}}],
+  If[StringQ[hbbGuardFile] && FileExistsQ[hbbGuardFile], FileHash[hbbGuardFile, "SHA256"], None]};
 hbbExactQ[ee_] := MBAnalytica`SymbolicInt`Private`mbtInexactNumberFreeQ[ee] &&
   FreeQ[ee, $Failed | $Aborted | _Missing | _Failure | _Association | Indeterminate | ComplexInfinity | _DirectedInfinity | _ConditionalExpression |
     _Piecewise | _Integrate | _NIntegrate | _Limit | _Series | _SeriesCoefficient |

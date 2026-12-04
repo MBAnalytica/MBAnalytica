@@ -1,4 +1,13 @@
 (* AUTHORSHIP (release R2, 2026-09-07): component of the MBSymbolicInt package (Standard route). Authors of MBSymbolicInt: Taushif Ahmed, Sumit Banik, Syed Mehedi Hasan, Andreas Rapakoulias. *)
+
+(* the subkernels of the caller of MBEvaluate and the package's own, as MBSymbolicInt.wl defines them: also here, for a
+   kernel that reads this file without the engine (a test, a worker) *)
+If[DownValues[Global`mbaCallerKernels] === {},
+  Global`mbaCallerKernels[] := If[ListQ[Global`$MBAnalyticaCallerKernels] && $KernelID === 0,
+    Intersection[Global`$MBAnalyticaCallerKernels, Kernels[]], {}];
+  Global`mbaOwnKernels[] := If[$KernelID === 0, Complement[Kernels[], Global`mbaCallerKernels[]], {}];
+  Global`mbaCloseOwnKernels[] := (If[# =!= {}, Quiet[CloseKernels[#]]]; Length[#]) &[Global`mbaOwnKernels[]]];
+
 (* mbeTwoVarPsiRung.m — sidecar rung (2026-09-04): EXACT closers for the new-MB12 multi-fold classes.
    Never edits the sealed core; installs by saved-DownValues wrapping.  Load AFTER load_mbe_engines.m
    (MBEStrategy`mbeStdClose) and AFTER the package; in workers after the engines too.
@@ -1683,9 +1692,10 @@ If[DownValues[MBAnalytica`SymbolicInt`Private`mbtClosePiecesParallel] =!= {} && 
         If[! TrueQ[Global`$mbtQuietStdout], WriteString["stdout", "  [PieceKernels] workers requested ", nReq, "; licence allows ", $MaxLicenseSubprocesses,
           " subkernels; policy budget ", Global`$mbtSubkernelBudget, " (", Global`mbtMySubkernelCount[], " running); ",
           $ProcessorCount, " cores -> launching ", nW, " subkernel worker(s)\n"]];
-        Quiet@CloseKernels[];
+        (* the subkernels of the caller are left alone (Global`mbaCallerKernels, MBSymbolicInt.wl) *)
+        Global`mbaCloseOwnKernels[];
         If[nW > 0, Global`mbtExportIVFScaling[nW]; Quiet@Check[LaunchKernels[nW], Null]];
-        ks = Kernels[]; got = Length[ks];
+        ks = Global`mbaOwnKernels[]; got = Length[ks];
         If[got < nW, If[! TrueQ[Global`$mbtQuietStdout], WriteString["stdout", "  [PieceKernels] only ", got, " subkernel(s) could be launched (licence or resources).\n"]]];
         If[got == 0, If[! TrueQ[Global`$mbtQuietStdout], WriteString["stdout", "  [PieceKernels] no subkernel available -> trying process workers.\n"]]; mode = "Processes"]];
       If[mode === "Processes",
@@ -1728,7 +1738,7 @@ If[DownValues[MBAnalytica`SymbolicInt`Private`mbtClosePiecesParallel] =!= {} && 
                Quiet@ParallelEvaluate[(Global`$mbtWorkerJobRoot = jr; Global`$mbtWorkerLO = kk; Global`$mbtWorkerStride = nn;
                  Global`$mbtIVFScaling = sc; Global`$mbtWorkerMaxPieces = lim;), kern]], {i, Length[ks]}];
             With[{w = worker}, Quiet@CheckAbort[ParallelEvaluate[Get[w], ks], Null]];   (* concurrent on all workers; returns when every piece loop has ended *)
-            Quiet@CloseKernels[];
+            Global`mbaCloseOwnKernels[];
             open = Select[open, ! FileExistsQ[FileNameJoin[{jobRoot, "r_" <> IntegerString[#, 10, 4] <> ".m"}]] &];
             round++;
             If[open === {}, Break[]];
@@ -1738,9 +1748,9 @@ If[DownValues[MBAnalytica`SymbolicInt`Private`mbtClosePiecesParallel] =!= {} && 
             If[! TrueQ[Global`$mbtQuietStdout], WriteString["stdout", "  [PieceKernels] round ", round, ": ", Length[open], " piece(s) open -> ", nW, " fresh worker(s)\n"]];
             Global`mbtExportIVFScaling[nW];
             Quiet@Check[LaunchKernels[nW], Null];
-            ks = Kernels[];
+            ks = Global`mbaOwnKernels[];
             If[ks === {}, Break[]]]];
-        Quiet@CloseKernels[],
+        Global`mbaCloseOwnKernels[],
         If[! TrueQ[Global`$mbtQuietStdout], WriteString["stdout", "  [PieceKernels] ", nW, " process-workers on ", n, " pieces (job ", FileNameTake[jobRoot], ") [mop-up guard ON]...\n"]];
         Global`mbtExportIVFScaling[nW];
         Module[{sh, runfile, rc},
