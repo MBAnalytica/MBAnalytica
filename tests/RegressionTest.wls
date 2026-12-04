@@ -697,7 +697,7 @@ If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
     A = MBAnalytica`SymbolicInt`Private`mbtCodeStateOf[Dir];
     With[{St = OpenAppend[FileNameJoin[{Dir, "mbeBarnesPreReduce.m"}]]}, WriteString[St, "\n(* a fix *)\n"]; Close[St]];
     B = MBAnalytica`SymbolicInt`Private`mbtCodeStateOf[Dir];
-    MBAnalytica`SymbolicInt`Private`$mbtCacheVersion === 8 && A =!= B &&
+    MBAnalytica`SymbolicInt`Private`$mbtCacheVersion === 9 && A =!= B &&
       MBAnalytica`SymbolicInt`Private`mbtFingerprintOf[A] =!= MBAnalytica`SymbolicInt`Private`mbtFingerprintOf[B] &&
       MBAnalytica`SymbolicInt`Private`mbtNativeFingerprint[] ===
         MBAnalytica`SymbolicInt`Private`mbtFingerprintOf[MBAnalytica`SymbolicInt`Private`mbtCodeState[]]]];
@@ -1018,6 +1018,307 @@ If[MethodQ["Subtraction"],
       MB`MBint[Gamma[-z] Gamma[1 + z]^2/Gamma[2 + z], {{E1 -> 0}, {z -> -1/2}}]};
     R = Quiet[MBAnalytica`SymbolicInt`Private`mbtSubtractionRoute[List1, E1, -1, -1, 1, False, False, False]];
     W === Log[2] && R === {$Failed}]]];
+
+(* the review of 872a50e (2026-12-03) *)
+(* W1. the HypExp guard compares every coefficient with a tolerance of its own, on circles inside the nearest other
+   singularity of the block.  One tolerance, 10^-12 of the largest coefficient, served all of them: after ep -> ep/10^14
+   the wrong coefficient 0.954 of ep^0 of 2F1(1 - 2 ep, -1/2 - 3 ep/2; -2 - 3 ep; -1/3), whose value is 0.915, was
+   accepted next to its pole of size 10^11.  The poles of a lower parameter were sought among its first 13 values only:
+   for -20 + 100 ep the circle reached past the poles at ep = 1/100 and -1/100.  The decisions do not depend on the scale
+   of the regulator: after ep -> 10^-14 ep and ep -> 10^14 ep the right block of that class at the argument 1 (Gauss's
+   sum) is accepted with the coefficients of its closed form, and the wrong block is refused *)
+If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
+  Check1["HypExp guard: a wrong coefficient next to a large pole is refused", With[{E1 = Symbol["PolyLogTools`\[Epsilon]"]},
+    HypExp`HypExp[Hypergeometric2F1[1 - 2 E1/10^14, -1/2 - 3 E1/(2 10^14), -2 - 3 E1/10^14, -1/3], E1, 1] === $Failed]];
+  Check1["HypExp guard: every coefficient against a tolerance of its own", With[{E1 = Symbol["PolyLogTools`\[Epsilon]"]},
+    Module[{F, S},
+      F = Gamma[E1/10^14] (4/3)^(E1/10^14 - 2);
+      S = Normal[Series[F, {E1, 0, 1}]];
+      TrueQ[Global`mbeHypExpCheck[F, E1, S, 1]] && ! TrueQ[Global`mbeHypExpCheck[F, E1, S + 1/25, 1]]]]];
+  Check1["HypExp guard: the nearest pole of a lower parameter", With[{E1 = Symbol["PolyLogTools`\[Epsilon]"]},
+    AllTrue[{2, 20, 100}, First[Global`mbeHypExpSingularities[Hypergeometric2F1[-1/2 + E1, 1, -# + 100 E1, -1/3], E1]] === 1/100 &]]];
+  Check1["HypExp guard: the same decisions after the regulator is scaled by 10^-14 and 10^14",
+    With[{E1 = Symbol["PolyLogTools`\[Epsilon]"]}, Module[{Right, Wrong, Exact, Descaled},
+      Right[C1_] := Hypergeometric2F1[-5/2 - 3 C1 E1, -3/2 - 5 C1 E1/2, -1 - 3 C1 E1/2, 1];
+      Wrong[C1_] := Hypergeometric2F1[1 - 2 C1 E1, -1/2 - 3 C1 E1/2, -2 - 3 C1 E1, -1/3];
+      Exact = Normal[Series[Gamma[-1 - 3 E1/2] Gamma[3 + 4 E1]/(Gamma[3/2 + 3 E1/2] Gamma[1/2 + E1]), {E1, 0, 2}]];
+      Descaled[C1_] := With[{R1 = HypExp`HypExp[Right[C1], E1, 2]},
+        If[FreeQ[R1, $Failed], Expand[Normal[R1] /. E1 -> E1/C1], $Failed]];
+      AllTrue[{1/10^14, 1, 10^14}, Function[C1, With[{D1 = Descaled[C1]},
+        D1 =!= $Failed && Max[Abs[N[Table[Coefficient[Expand[D1 - Exact], E1, K1], {K1, -1, 2}], 30]]] < 10^-20]]] &&
+        AllTrue[{1/10^14, 10^14}, HypExp`HypExp[Wrong[#], E1, 1] === $Failed &]]]]];
+(* W2. the sign of a letter of a polylogarithm or of an S-sum at infinity is proved on the whole domain.  The sign at the
+   probe point (x = 3/4, y = 1/4) served the closed forms as well, and with x and y in (0, 1) Li2(x - y) and
+   S_{1,1}(x - y, 1/2; Infinity) came out right for x > y and wrong for x < y.  Now they are refused on that domain and
+   right on either side of x = y *)
+If[MethodQ["SymbolicSum"],
+  Check1["SymbolicSum: the sign of a letter is proved on the domain", Block[{$ContextPath = MBAnalytica`Private`SymbolicSumContextPath},
+    Module[{X = Global`x, Y = Global`y, H1 = Symbol["HarmonicSums`H"], Conv, Rules, Value, Both, Above, Below, A1, B1, T1, N1, K1,
+        Inert},
+      Conv[Dom_, Pt_] := Block[{MBAnalytica`SymbolicSum`Private`MBCHScale = {X, Y}, MBAnalytica`SymbolicSum`Private`MBCHProbePoint = Pt,
+          MBAnalytica`SymbolicSum`Private`MBCHDomain = Dom, MBAnalytica`SymbolicSum`Private`MBCHPhaseUsed = False},
+        {MBAnalytica`SymbolicSum`Private`LiWordToH[{2}, {X - Y}], MBAnalytica`SymbolicSum`Private`SumInfToH[{1, 1}, {X - Y, 1/2}]}];
+      (* H at 1 from its iterated integrals, f_a(t) = 1/(|a| - Sign[a] t), independently of HarmonicSums: H becomes an inert
+         head before the point is put in *)
+      Rules = {Inert[0, A1_?NumericQ, 1] :> Sign[A1] PolyLog[2, 1/A1],
+        Inert[A1_?NumericQ, B1_?NumericQ, 1] /; A1 != 0 && B1 != 0 :>
+          NIntegrate[-Sign[B1] Log[1 - T1/B1]/(Abs[A1] - Sign[A1] T1), {T1, 0, 1}, WorkingPrecision -> 30]};
+      Value[R_, Pt_] := N[((R /. H1 -> Inert) /. Pt) /. Rules, 20];
+      Both = Conv[0 < X < 1 && 0 < Y < 1, {3/4, 1/4}];
+      Above = Conv[0 < Y < X < 1, {3/4, 1/4}];
+      Below = Conv[0 < X < Y < 1, {1/4, 3/4}];
+      Both[[1]] === $Failed && ! FreeQ[Both[[2]], MBAnalytica`SymbolicSum`Private`SignUnproved] &&
+        AllTrue[{{Above, {X -> 3/4, Y -> 1/4}}, {Below, {X -> 1/4, Y -> 3/4}}}, Function[C1,
+          FreeQ[C1[[1]], $Failed | MBAnalytica`SymbolicSum`Private`SignUnproved] &&
+          Abs[Value[C1[[1, 1]], C1[[2]]] - N[PolyLog[2, X - Y] /. C1[[2]], 20]] < 10^-15 &&
+          Abs[Value[C1[[1, 2]], C1[[2]]] - N[Sum[((X - Y) /. C1[[2]])^N1/N1 Sum[(1/2)^K1/K1, {K1, 1, N1}], {N1, 1, 200}], 20]] < 10^-15]]]]]];
+(* W4. the dependency check chooses the executables as the engine does: a location set in the session,
+   $MBStandardHyperFLINTBinary or $MBStandardPythonExecutable, wins, else config.m, else the build of make.  The check
+   ignored the two settings and reported a pinned, working HyperFLINT missing when the build in dep/ was absent *)
+If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
+  Check1["dependency check: the executables pinned in the session and in config.m", Module[{Root = CreateDirectory[], Bin, Py,
+      PyOk, In0, In1, Res},
+    Bin = MBAnalytica`Private`HyperFLINTPath[];
+    Py = MBAnalytica`Private`PythonPath[];
+    PyOk = Quiet[Check[RunProcess[{Py, "-c", "import numpy, scipy, sympy"}, "ExitCode"], 1]] === 0;
+    Res = Block[{MBAnalytica`Private`PackageRoot = Root, Global`$MBStandardHyperFLINTBinary, Global`$MBStandardPythonExecutable},
+      {(* nothing pinned, no config.m and no build in this folder *)
+       In0 = MBAnalytica`Private`DependencyInputs[];
+       {MBAnalytica`Private`HyperFLINTRunsQ[], MBAnalytica`Private`PythonPath[]},
+       (* pinned *)
+       Global`$MBStandardHyperFLINTBinary = Bin; Global`$MBStandardPythonExecutable = Py;
+       In1 = MBAnalytica`Private`DependencyInputs[];
+       {MBAnalytica`Private`HyperFLINTPath[] === Bin, MBAnalytica`Private`HyperFLINTRunsQ[],
+        MBAnalytica`Private`PythonPath[] === If[FileExistsQ[Py], Py, "python3"], MBAnalytica`Private`PythonReadyQ[] === PyOk,
+        In1 =!= In0},
+       (* a pinned file that does not exist is passed over *)
+       Global`$MBStandardHyperFLINTBinary = FileNameJoin[{Root, "absent"}]; MBAnalytica`Private`HyperFLINTRunsQ[],
+       (* config.m: its file wins over the build, a file that does not exist does not *)
+       Global`$MBStandardHyperFLINTBinary =.;
+       Put[<|"HyperFLINT" -> Bin|>, FileNameJoin[{Root, "config.m"}]];
+       {MBAnalytica`Private`HyperFLINTPath[] === Bin, MBAnalytica`Private`HyperFLINTRunsQ[]},
+       Put[<|"HyperFLINT" -> FileNameJoin[{Root, "moved", "hyperflint"}]|>, FileNameJoin[{Root, "config.m"}]];
+       MBAnalytica`Private`HyperFLINTPath[] === FileNameJoin[{Root, "dep", "IntVolFLINT", "bin", "hyperflint"}]}];
+    Quiet[DeleteDirectory[Root, DeleteContents -> True]];
+    Res === {{False, "python3"}, {True, True, True, True, True}, False, {True, True}, True}]]];
+(* W5. make links mimalloc, an optional allocator of HyperFLINT, only when Homebrew has installed version 3.3 or later:
+   brew --prefix mimalloc names a prefix also when the formula is absent, which turned the allocator on and made cmake
+   fail.  The makefile of macOS is read (make -pn) with a brew that reports no mimalloc, an old one or a new one *)
+Check1["make: mimalloc only when version 3.3 or later is installed", Module[{Dir = CreateDirectory[], Brew, Run1, Res},
+  Brew[Versions_] := (Export[FileNameJoin[{Dir, "brew"}], StringJoin["#!/bin/sh\n",
+      "case \"$*\" in\n",
+      "  \"--prefix mimalloc\") echo ", Dir, "/no_such_prefix/mimalloc ;;\n",
+      "  \"list --versions mimalloc\") ", If[Versions === "", "exit 1", "echo \"mimalloc " <> Versions <> "\""], " ;;\n",
+      "  --prefix*) echo ", Dir, "/prefix ;;\n",
+      "  *) exit 1 ;;\n",
+      "esac\n"], "Text"];
+    RunProcess[{"chmod", "+x", FileNameJoin[{Dir, "brew"}]}]);
+  Run1[Versions_] := Module[{Out},
+    Brew[Versions];
+    Out = RunProcess[{"make", "-pn", "-C", TestRoot, "check", "OS=Darwin"},
+      ProcessEnvironment -> Join[Association[GetEnvironment[]], <|"PATH" -> Dir <> ":" <> Environment["PATH"]|>]];
+    StringCases[Out["StandardOutput"], RegularExpression["(?m)^MIMALLOC := (\\w+)$"] -> "$1"]];
+  Res = Map[Run1, {"", "2.1.7", "3.2.9", "3.3.1", "2.1.7 3.10.0_1"}];
+  Quiet[DeleteDirectory[Dir, DeleteContents -> True]];
+  Res === {{"OFF"}, {"OFF"}, {"OFF"}, {"ON"}, {"ON"}}]];
+(* W6. the binomial integral with any positive rational offset that is not an integer, when its prefactor cancels
+   Gamma(a), and the one without a power, X = 1: the general summation did not end in 35 s for
+   Gamma[-z] Gamma[1/100 + ep + z] x^z/Gamma[1/100 + ep] = (1 + x)^(-1/100 - ep) and for
+   Gamma[-z] Gamma[3/2 + 100 ep + z] = Gamma(3/2 + 100 ep) 2^(-3/2 - 100 ep) *)
+If[MethodQ["SymbolicSum"],
+  Check1["binomial integral with the normalized offset 1/100", With[{T = AbsoluteTiming[MBEvaluate[Gamma[-z] Gamma[1/100 + ep + z] x^z/
+      Gamma[1/100 + ep], {ep, 2}, Method -> "SymbolicSum", Complex -> True, ParameterAssumptions -> 0 < x < 1]]},
+    T[[1]] < 30 && Simplify[T[[2]] - Normal[Series[(1 + x)^(-1/100 - ep), {ep, 0, 2}]]] === 0]];
+  Check1["binomial integral with the normalized offset 7/3 - 2 ep", With[{R = MBEvaluate[Gamma[-z] Gamma[7/3 - 2 ep + z] x^z/
+      Gamma[7/3 - 2 ep], {ep, 1}, Method -> "SymbolicSum", Complex -> True, ParameterAssumptions -> 0 < x < 1]},
+    Simplify[R - Normal[Series[(1 + x)^(-7/3 + 2 ep), {ep, 0, 1}]]] === 0]];
+  Check1["binomial integral without a power", With[{R = MBEvaluate[Gamma[-z] Gamma[3/2 + 100 ep + z], {ep, 1},
+      Method -> "SymbolicSum", Complex -> True]},
+    Simplify[R - FunctionExpand[Normal[Series[Gamma[3/2 + 100 ep] 2^(-3/2 - 100 ep), {ep, 0, 1}]]]] === 0]];
+  Check1["binomial class: an offset that is not a half-integer only with its Gamma function cancelled",
+    With[{Q = MBAnalytica`OneFoldHyp`Private`BinomialQ},
+      AssociationQ[Q[Gamma[-z] Gamma[1/3 + ep + z] x^z/Gamma[1/3 + ep], ep]] &&
+        AssociationQ[Q[Gamma[-z] Gamma[1/3 + ep + z] x^z (1/3 + ep)/Gamma[4/3 + ep], ep]] &&
+        AssociationQ[Q[Gamma[-z] Gamma[3/2 + 100 ep + z], ep]] &&
+        Q[Gamma[-z] Gamma[1/3 + ep + z] x^z, ep] === $Failed && Q[Gamma[-z] Gamma[1/3 + ep + z] x^z/Gamma[1/3 + 2 ep], ep] === $Failed &&
+        Q[Gamma[-z] Gamma[-1/3 + ep + z] x^z/Gamma[-1/3 + ep], ep] === $Failed && Q[Gamma[-z] Gamma[1/3 + ep + z], ep] === $Failed &&
+        Q[Gamma[-z] Gamma[1/3 + ep + z] x^z y^z/Gamma[1/3 + ep], ep] === $Failed]]];
+(* W3. MBEvaluate leaves the subkernels of the caller alone: it records them (Global`$MBAnalyticaCallerKernels), loads
+   nothing into them, sends them no work and closes only its own.  The SymbolicSum method loaded HarmonicSums into them,
+   and the engine, which closes every subkernel with HarmonicSums before it runs, then closed them: an ExpandInt call
+   after a SymbolicSum call left no subkernel of the caller.  Sigma's nullspace solver, which SymbolicSum calls, loaded
+   Sigma and HarmonicSums into a pool that the caller launched after a first SymbolicSum call (review of 872a50e).  The
+   package's own subkernels with HarmonicSums are still closed before the engine runs.  First the reproduction of the
+   review in a fresh kernel, whose subkernel runs before MBAnalytica loads the summation packages; then, in this kernel,
+   the package's own subkernels through a call, a time limit and an abort, and a pool of the caller through every method
+   and a time limit and an abort of each kind of method *)
+If[MethodQ["SymbolicSum"] && MethodQ["ExpandInt"],
+  Check1["caller subkernels in a fresh kernel: SymbolicSum, then ExpandInt", Module[{Dir = CreateDirectory[], Script, Kernel1, Out},
+    Script = FileNameJoin[{Dir, "callers.wls"}];
+    Export[Script, StringJoin[
+      "Global`$KernelLaunch = 2;\nGlobal`$MBAnalyticaCacheDirectory = \"", FileNameJoin[{Dir, "cache"}], "\";\n",
+      "Get[\"", FileNameJoin[{TestRoot, "MBAnalytica.wl"}], "\"];\n",
+      "Pool = LaunchKernels[1];\nParallelEvaluate[auditCallerSentinel = 123, Pool];\n",
+      "State[] := ParallelEvaluate[{$ProcessID, auditCallerSentinel, $Packages}, Pool];\n",
+      "State0 = State[];\nB = Gamma[-z] Gamma[1 - z] Gamma[1 + z]^2;\n",
+      "R1 = MBEvaluate[B, {ep, 0}, Method -> \"SymbolicSum\", Complex -> True];\n",
+      "S1 = SubsetQ[Kernels[], Pool] && State[] === State0;\n",
+      "R2 = MBEvaluate[B, {ep, 0}, Method -> \"ExpandInt\", Complex -> True];\n",
+      "S2 = SubsetQ[Kernels[], Pool] && State[] === State0;\n",
+      "Print[StringJoin[\"W3RESULT \", ToString[{R1, S1, R2, S2}, InputForm]]];\nCloseKernels[];\n"], "Text"];
+    Kernel1 = SelectFirst[{FileNameJoin[{$InstallationDirectory, "Executables", "WolframKernel"}],
+      FileNameJoin[{$InstallationDirectory, "MacOS", "WolframKernel"}], First[$CommandLine]}, FileExistsQ];
+    Out = RunProcess[{Kernel1, "-noprompt", "-script", Script}];
+    Quiet[DeleteDirectory[Dir, DeleteContents -> True]];
+    StringContainsQ[Out["StandardOutput"], "W3RESULT {1/2, True, 1/2, True}"]]]];
+If[MethodQ["SymbolicSum"] && MethodQ["ExpandInt"] && MethodQ["Subtraction"],
+  Module[{B = Gamma[-z] Gamma[1 - z] Gamma[1 + z]^2, W = Global`w, U = Global`u, V = Global`v, LongF1, LongF1Q, Stopped,
+      Outcome, R, Own, Pool, State, State0, Same, NoOwn},
+    (* the Appell function F1(ep; b1 ep, b2 ep; 1 + ep; -u, -v) = 1 + ep^2 (b1 Li2(-u) + b2 Li2(-v)) + O(ep^3), from the
+       double series term by term (the terms with both indices positive are of order ep^3).  SymbolicSum and ExpandInt
+       evaluate it through ep^2 in seconds, so that the time limits and aborts of review 8 came after the end of their
+       calls and tested nothing (review of 872a50e).  SymbolicSum takes more than five minutes through ep^3, and ExpandInt
+       about 40 seconds through ep^4 (wrk1), so that a limit of 10 to 20 seconds falls in the middle of the work.  No
+       other test evaluates b1 = 2 or 3 or b2 = 2 or 3, and each interrupted call has its own pair: a cached value would
+       come back before the limit (SymbolicSum keeps the structures it solved, the same for every pair, but through ep^3
+       the work left is still minutes) *)
+    LongF1[B1_, B2_] := Gamma[1 + ep]/(Gamma[ep] Gamma[B1 ep] Gamma[B2 ep]) Gamma[-s] Gamma[-t] Gamma[ep + s + t]*
+      Gamma[B1 ep + s] Gamma[B2 ep + t]/Gamma[1 + ep + s + t] U^s V^t;
+    (* G(0, a; x) = -Li2(x/a), exactly: NumericValue needs the engine's evaluator of G, which a kernel that has called
+       only SymbolicSum does not have *)
+    LongF1Q[R1_, B1_, B2_] := With[{E1 = Expand[If[Head[R1] === ConditionalExpression, First[R1], R1] /.
+        Symbol["PolyLogTools`G"][0, A_ /; A =!= 0, X_] :> -PolyLog[2, X/A]]},
+      Coefficient[E1, ep, 0] === 1 && Coefficient[E1, ep, 1] === 0 && FreeQ[Coefficient[E1, ep, 2], ep] &&
+        TrueQ[Abs[N[(Coefficient[E1, ep, 2] - B1 PolyLog[2, -U] - B2 PolyLog[2, -V]) /. {U -> 1/3, V -> 1/5}, 30]] < 10^-20]];
+    SetAttributes[Stopped, HoldFirst];
+    Stopped[Expr_, Secs_, "Time"] := TimeConstrained[Expr, Secs, $TimedOut];
+    (* the scheduled abort is removed however the call ends, also by a time limit around it *)
+    Stopped[Expr_, Secs_, "Abort"] := Module[{Task},
+      Task = SessionSubmit[ScheduledTask[Abort[], {Quantity[Secs, "Seconds"], 1}]];
+      WithCleanup[CheckAbort[Expr, $Aborted], Quiet[TaskRemove[Task]]]];
+    (* an abort ends the call, or a step of the method takes it for its own failure (SymbolicSum's SafeEval, the
+       engine's guards) and the call goes on: its result is then complete and correct, or an order is reported
+       unevaluated (MBEvaluate::open).  With subkernels of the caller running, SymbolicSum solves in this kernel, where
+       every step takes an abort for its own failure, and the call goes on for minutes: a time limit ends it here *)
+    Outcome[R1_, B1_, B2_] := R1 === $Aborted || R1 === "open" || LongF1Q[R1, B1, B2];
+    (* the package's own subkernels: a call completes in them; stopped by a time limit or by an abort they are closed
+       (they would go on with the call's work, and the evaluations it had queued would run on the next subkernels
+       launched), and SymbolicSum launches its own again.  This session's subkernels so far are closed first *)
+    CloseKernels[];
+    Check1["own subkernels: SymbolicSum completes in them",
+      LongF1Q[MBEvaluate[LongF1[2, 1], {U, V}, {ep, 2}, Method -> "SymbolicSum"], 2, 1] && Kernels[] =!= {}];
+    Check1["own subkernels: a time limit closes them, then SymbolicSum again",
+      Stopped[MBEvaluate[LongF1[1, 2], {U, V}, {ep, 3}, Method -> "SymbolicSum"], 15, "Time"] === $TimedOut && Kernels[] === {} &&
+        MBEvaluate[B, {ep, 0}, Method -> "SymbolicSum", Complex -> True] === 1/2];
+    Check1["own subkernels: an abort, then SymbolicSum again",
+      (R = Stopped[Check[MBEvaluate[LongF1[3, 1], {U, V}, {ep, 3}, Method -> "SymbolicSum"], "open", MBEvaluate::open], 15,
+          "Abort"];
+        Outcome[R, 3, 1] && (R =!= $Aborted || Kernels[] === {})) &&
+        MBEvaluate[B, {ep, 0}, Method -> "SymbolicSum", Complex -> True] === 1/2];
+    Own = Kernels[];
+    Check1["caller subkernels: the package's own are recorded", Own =!= {} && SubsetQ[MBAnalytica`Private`OwnedKernels, Own]];
+    (* a pool of the caller with a sentinel, through every method, a time limit of each kind of method and an abort *)
+    Pool = LaunchKernels[2];
+    ParallelEvaluate[Global`mbaCallerSentinel = 17, Pool];
+    State[] := ParallelEvaluate[{$ProcessID, Global`mbaCallerSentinel, $Packages, Names["Global`*"]}, Pool];
+    State0 = State[];
+    Same[] := SubsetQ[Kernels[], Pool] && State[] === State0;
+    NoOwn[] := Complement[Kernels[], Pool] === {};
+    Check1["caller subkernels: SymbolicSum",
+      Simplify[MBEvaluate[Gamma[-z]^2 Gamma[1 + z]^2 W^z, {ep, 0}, Method -> "SymbolicSum", Complex -> True] - Log[W]/(W - 1),
+        0 < W < 1] === 0 && Same[] && SubsetQ[MBAnalytica`Private`OwnedKernels, Complement[Kernels[], Pool]]];
+    Check1["caller subkernels: ExpandInt, with the package's subkernels with HarmonicSums closed",
+      MBEvaluate[B, {ep, 0}, Method -> "ExpandInt", Complex -> True] === 1/2 && Intersection[Kernels[], Own] === {} && Same[]];
+    Check1["caller subkernels: Subtraction", Simplify[MBEvaluate[Gamma[-z] Gamma[1 + z] W^z, {ep, 0}, Method -> "Subtraction"] -
+      1/(1 + W), 0 < W < 1] === 0 && Same[]];
+    Check1["caller subkernels: a time limit of SymbolicSum",
+      Stopped[MBEvaluate[LongF1[1, 3], {U, V}, {ep, 3}, Method -> "SymbolicSum"], 20, "Time"] === $TimedOut && Same[] && NoOwn[]];
+    Check1["caller subkernels: a time limit of ExpandInt",
+      Stopped[MBEvaluate[LongF1[2, 3], {U, V}, {ep, 4}, Method -> "ExpandInt"], 10, "Time"] === $TimedOut && Same[] && NoOwn[]];
+    Check1["caller subkernels: an abort of SymbolicSum, then a time limit",
+      (R = TimeConstrained[Stopped[Check[MBEvaluate[LongF1[3, 2], {U, V}, {ep, 3}, Method -> "SymbolicSum"], "open",
+          MBEvaluate::open], 10, "Abort"], 40, $TimedOut];
+        R === $TimedOut || Outcome[R, 3, 2]) && Same[] && NoOwn[]];
+    Check1["caller subkernels: an abort of ExpandInt",
+      (R = Stopped[Check[MBEvaluate[LongF1[3, 3], {U, V}, {ep, 4}, Method -> "ExpandInt"], "open", MBEvaluate::open], 10,
+          "Abort"];
+        Outcome[R, 3, 3]) && Same[] && NoOwn[]];
+    Check1["caller subkernels: SymbolicSum after the engine", MBEvaluate[B, {ep, 0}, Method -> "SymbolicSum", Complex -> True] === 1/2 &&
+      Same[]];
+    CloseKernels[Pool]]];
+(* W3c. a method load stopped by a time limit or an abort, in a fresh kernel: the loads finish first (aborts and time
+   limits are held back until then), the context, the context path, the folder and printing are the caller's again, and
+   the next calls of every method are correct.  The second kernel calls from a private context, as a package would:
+   the files of the methods created their symbols there.  The calls are read at once, as the code of a package: a name
+   read after the first call is the symbol of the context path, Global`v of the methods, not the v of the integral *)
+If[MethodQ["SymbolicSum"] && MethodQ["ExpandInt"] && MethodQ["Subtraction"],
+  Module[{Run1, Kernel1, F1Text},
+    Kernel1 = SelectFirst[{FileNameJoin[{$InstallationDirectory, "Executables", "WolframKernel"}],
+      FileNameJoin[{$InstallationDirectory, "MacOS", "WolframKernel"}], First[$CommandLine]}, FileExistsQ];
+    F1Text = "Gamma[1 + ep]/Gamma[ep]^3 Gamma[-s] Gamma[-t] Gamma[ep + s + t] Gamma[ep + s] Gamma[ep + t]/Gamma[1 + ep + s + t] u^s v^t";
+    Run1[Kind_String, Begin1_String] := Module[{Dir = CreateDirectory[], Script, Out},
+      Script = FileNameJoin[{Dir, "loads.wls"}];
+      Export[Script, StringJoin[
+        "Global`$KernelLaunch = 2;\nGlobal`$MBAnalyticaCacheDirectory = \"", FileNameJoin[{Dir, "cache"}], "\";\n",
+        "Get[\"", FileNameJoin[{TestRoot, "MBAnalytica.wl"}], "\"];\n", Begin1, "(\n",
+        "SetAttributes[Stopped, HoldFirst];\n",
+        If[Kind === "Time", "Stopped[E1_, S1_] := TimeConstrained[E1, S1, $TimedOut];\n",
+          "Stopped[E1_, S1_] := Module[{T1}, T1 = SessionSubmit[ScheduledTask[Abort[], {Quantity[S1, \"Seconds\"], 1}]];\n" <>
+          "  CheckAbort[With[{V1 = E1}, Quiet[TaskRemove[T1]]; V1], Quiet[TaskRemove[T1]]; $Aborted]];\n"],
+        "Ctx0 = {$Context, $ContextPath, Directory[]};\nSame[] := {$Context, $ContextPath, Directory[]} === Ctx0;\n",
+        "Unwrap1[X1_] := If[Head[X1] === ConditionalExpression, First[X1], X1];\n",
+        "B = Gamma[-z] Gamma[1 - z] Gamma[1 + z]^2;\nF1 = ", F1Text, ";\n",
+        (* a two-fold integral, which the one-fold series of OneFoldHyp do not take: the SymbolicSum method loads *)
+        "R1 = Unwrap1[Stopped[MBEvaluate[F1, {u, v}, {ep, 0}, Method -> \"SymbolicSum\"], 3]];\nS1 = Same[];\n",
+        "Print[\"W3PRINT1\"];\n",
+        "R2 = Unwrap1[MBEvaluate[F1, {u, v}, {ep, 0}, Method -> \"SymbolicSum\"]];\n",
+        "R3 = Unwrap1[Stopped[MBEvaluate[B, {ep, 0}, Method -> \"ExpandInt\", Complex -> True], 5]];\nS3 = Same[];\n",
+        "Print[\"W3PRINT2\"];\n",
+        "R4 = Unwrap1[MBEvaluate[B, {ep, 0}, Method -> \"ExpandInt\", Complex -> True]];\n",
+        "R5 = Simplify[Unwrap1[MBEvaluate[Gamma[-z] Gamma[1 + z] w^z, {ep, 0}, Method -> \"Subtraction\"]] - 1/(1 + w), 0 < w < 1];\n",
+        "R6 = Unwrap1[MBEvaluate[B, {ep, 0}, Method -> \"SymbolicSum\", Complex -> True]];\n",
+        "Print[StringJoin[\"W3LOAD \", ToString[{MemberQ[{", If[Kind === "Time", "$TimedOut", "$Aborted"], ", 1}, R1], S1, R2, ",
+        "MemberQ[{", If[Kind === "Time", "$TimedOut", "$Aborted"], ", 1/2}, R3], S3, R4, R5, R6, Same[]}, InputForm]]];\n",
+        ");\nCloseKernels[];\n"], "Text"];
+      Out = RunProcess[{Kernel1, "-noprompt", "-script", Script}];
+      Quiet[DeleteDirectory[Dir, DeleteContents -> True]];
+      StringContainsQ[Out["StandardOutput"], "W3PRINT1"] && StringContainsQ[Out["StandardOutput"], "W3PRINT2"] &&
+        StringContainsQ[Out["StandardOutput"], "W3LOAD {True, True, 1, True, True, 1/2, 0, 1/2, True}"]];
+    Check1["a time limit during the first loads of SymbolicSum and the engine", Run1["Time", ""]];
+    Check1["an abort during the first loads, from a private context", Run1["Abort", "Begin[\"W3Pkg`Private`\"];\n"]]]];
+(* W3d. the summation packages loaded by the caller before the first SymbolicSum call, in a fresh kernel (review of
+   872a50e: Sigma puts HarmonicSums` in $Packages with 19 of its symbols, the method took HarmonicSums for loaded, its
+   names S, H, L, SinfToL, ... became symbols of its own, and the load aborted).  The method reads the three packages
+   again, over themselves: its names reach them, and the calls are correct *)
+If[MethodQ["SymbolicSum"],
+  Module[{Run1, Kernel1, F1Text, Folder},
+    Kernel1 = SelectFirst[{FileNameJoin[{$InstallationDirectory, "Executables", "WolframKernel"}],
+      FileNameJoin[{$InstallationDirectory, "MacOS", "WolframKernel"}], First[$CommandLine]}, FileExistsQ];
+    Folder = MBAnalytica`Private`RISCFolder[];
+    F1Text = "Gamma[1 + ep]/Gamma[ep]^3 Gamma[-s] Gamma[-t] Gamma[ep + s + t] Gamma[ep + s] Gamma[ep + t]/Gamma[1 + ep + s + t] u^s v^t";
+    Run1[Pre_List] := Module[{Dir = CreateDirectory[], Script, Out},
+      Script = FileNameJoin[{Dir, "risc.wls"}];
+      Export[Script, StringJoin[
+        "Global`$KernelLaunch = 2;\nGlobal`$MBAnalyticaCacheDirectory = \"", FileNameJoin[{Dir, "cache"}], "\";\n",
+        If[StringQ[Folder], "PrependTo[$Path, \"" <> Folder <> "\"];\n", ""],
+        Map["Quiet[Get[\"" <> # <> "`\"]];\n" &, Pre],
+        "Get[\"", FileNameJoin[{TestRoot, "MBAnalytica.wl"}], "\"];\n",
+        "Unwrap1[X1_] := If[Head[X1] === ConditionalExpression, First[X1], X1];\n",
+        "F1 = ", F1Text, ";\n",
+        "R1 = Unwrap1[MBEvaluate[F1, {u, v}, {ep, 2}, Method -> \"SymbolicSum\"]];\n",
+        (* G(0, a; x) = -Li2(x/a) *)
+        "R1 = Expand[R1 /. Symbol[\"PolyLogTools`G\"][0, A_ /; A =!= 0, X_] :> -PolyLog[2, X/A]];\n",
+        "Q1 = Coefficient[R1, ep, 0] === 1 && Coefficient[R1, ep, 1] === 0 && ",
+        "TrueQ[Abs[N[(Coefficient[R1, ep, 2] - PolyLog[2, -1/3] - PolyLog[2, -1/5]) /. {u -> 1/3, v -> 1/5}, 30]] < 10^-20];\n",
+        "Q2 = Map[Names[\"MBAnalytica`SymbolicSum`Private`\" <> #] === {} &, {\"S\", \"H\", \"L\", \"SinfToL\"}];\n",
+        "R3 = MBEvaluate[Gamma[-z] Gamma[1 - z] Gamma[1 + z]^2, {ep, 0}, Method -> \"SymbolicSum\", Complex -> True];\n",
+        "Print[StringJoin[\"W3RISC \", ToString[{Q1, Q2, R3}, InputForm]]];\nCloseKernels[];\n"], "Text"];
+      Out = RunProcess[{Kernel1, "-noprompt", "-script", Script}];
+      Quiet[DeleteDirectory[Dir, DeleteContents -> True]];
+      StringContainsQ[Out["StandardOutput"], "W3RISC {True, {True, True, True, True}, 1/2}"]];
+    Check1["Sigma loaded by the caller before the first SymbolicSum call", Run1[{"Sigma"}]];
+    Check1["HarmonicSums, Sigma and EvaluateMultiSums loaded by the caller before the first SymbolicSum call",
+      Run1[{"HarmonicSums", "Sigma", "EvaluateMultiSums"}]]]];
 
 Print[""];
 Failed1 = Select[TestResults, ! Last[#] &];
