@@ -30,6 +30,56 @@ KernelCount[] := Module[{Asked, FreeGB, ByMemory},
   Return[Min[4, $ProcessorCount, ByMemory]]];
 
 
+(* the subkernels that the caller launched are the caller's: no method loads a package into them, sends work or
+   definitions to them, or closes them (review of 872a50e: SymbolicSum loaded HarmonicSums into them, and ExpandInt and
+   Subtraction closed them, as subkernels with the summation packages and as the pools of their parallel steps).
+   MBEvaluate records the subkernels that run when it starts, less those that the package left running after an earlier
+   call, in Global`$MBAnalyticaCallerKernels, which the methods read; every subkernel that runs when it returns, also
+   after an abort or a time limit, and is not the caller's is the package's own.  While subkernels of the caller run,
+   nothing is distributed automatically ($DistributedContexts = None: ParallelEvaluate on a subkernel of the package
+   sends the definitions of the Global` symbols it mentions to every subkernel), and the steps that distribute their work
+   over every running subkernel (ParallelMap, ParallelSubmit) run in this kernel.  So does Sigma, which SymbolicSum calls:
+   its nullspace solver loads Sigma into every running subkernel, sets their thread number, maps its rows over them and
+   closes the largest when the memory is short, unless System`Parallel`$SubKernel is True, which it is then here too
+   (review of 872a50e: a pool that the caller launched after a SymbolicSum call got Sigma and HarmonicSums with the next
+   one).  The parallel functions and LaunchKernels do not read that flag *)
+OwnedKernels = {};
+
+
+CallerKernels[] := With[{Ks = Global`$MBAnalyticaCallerKernels}, If[ListQ[Ks], Intersection[Ks, Kernels[]], {}]];
+
+
+OwnKernels[] := Complement[Kernels[], CallerKernels[]];
+
+
+SetAttributes[WithCallerKernels, HoldFirst];
+WithCallerKernels[Body_] := Module[{Callers, Finished = False, Result},
+  (* a call inside a call keeps the record of the outer one *)
+  If[ListQ[Global`$MBAnalyticaCallerKernels], Return[Body, Module]];
+  Callers = Complement[Kernels[], OwnedKernels];
+  Block[{Global`$MBAnalyticaCallerKernels = Callers,
+      $DistributedContexts = If[Callers === {}, $DistributedContexts, None],
+      System`Parallel`$SubKernel = If[Callers === {}, System`Parallel`$SubKernel, True]},
+    WithCleanup[
+      Result = Body;
+      Finished = True;
+      Result,
+      If[! Finished, CloseAbandonedKernels[Callers]];
+      OwnedKernels = Complement[Kernels[], Callers]]]];
+
+
+(* a call ended by an abort or a time limit leaves the package's own subkernels working for it, and the evaluations it had
+   queued would run on the next subkernels launched (LaunchKernels::req, review of 872a50e): the package's subkernels are
+   closed, and with no subkernel of the caller running the queue is emptied.  AbortKernels[] is not used: it waits for
+   every subkernel to acknowledge the abort, which a subkernel inside a native call never does (uint_close_lib.m, the
+   note of 2 October 2026) *)
+CloseAbandonedKernels[Callers_List] := Module[{Own},
+  Own = Complement[Kernels[], Callers];
+  If[Own =!= {}, Quiet[CloseKernels[Own]]];
+  If[Callers === {}, Quiet[Parallel`Developer`ResetQueues[]]];
+  Return[Length[Own]]];
+
+
 CacheDirectory[] := Module[{Asked, Folder},
   Asked = Global`$MBAnalyticaCacheDirectory;
   Folder = If[StringQ[Asked] && Asked =!= "", Asked, FileNameJoin[{$UserBaseDirectory, "ApplicationData", "MBAnalytica"}]];
@@ -207,17 +257,41 @@ ShowOutputContexts[] := Module[{},
 FreshContextPath = {"System`", "Global`"};
 
 
+(* every method loads whole or not at all (review of 872a50e).  A load stopped part way by an abort or a time limit left
+   the kernel broken for the rest of the session: $Context stayed the private context of the file being read, so that
+   every later MBEvaluate[...] came back unevaluated; a package that had begun to load counted as loaded, so that a load
+   stopped in HPL left every later ExpandInt call failing, and one stopped in MBConicHulls left SymbolicSum without its
+   options; printing stayed off; and HarmonicSums and Sigma cannot be loaded a second time.  The loads run with aborts
+   and time limits held back (AbortProtect), which take effect as soon as the load has finished: the call that loads a
+   method may run past a time limit by the rest of the load (about a minute for the engine).  Whatever ends a load, the
+   context, the context path and the folder are the caller's again; a method loads in the setting it was validated in,
+   the context Global` (from a package's private context, or a notebook with a context of its own, the files of a method
+   created their symbols there) and the context path of a fresh kernel *)
+SetAttributes[RestoringLoadState, HoldAll];
+RestoringLoadState[Body_] := Module[{Context1, ContextPath1, Directory1},
+  Context1 = $Context;
+  ContextPath1 = $ContextPath;
+  Directory1 = Directory[];
+  WithCleanup[
+    $Context = "Global`";
+    AbortProtect[Body],
+    $Context = Context1;
+    $ContextPath = ContextPath1;
+    If[Directory[] =!= Directory1, SetDirectory[Directory1]]]];
+
+
 LoadMBTools[] := Module[{},
   If[TrueQ[MBToolsLoaded], Return[True]];
   If[! MemberQ[$Path, MBToolsDirectory], PrependTo[$Path, MBToolsDirectory]];
-  Block[{$Output = {}, $ContextPath = FreshContextPath},
-    (* MB.m defines its own option Verbose: the warning Verbose::shdw on loading it is expected *)
-    If[DownValues[MB`MBresolve] === {},
-      Quiet[Get[FileNameJoin[{MBToolsDirectory, "MB.m"}]], General::shdw];
-      Quiet[Get[FileNameJoin[{MBToolsDirectory, "MBresolve.m"}]], General::shdw]];
-    If[DownValues[BarnesRoutines`DoAllBarnes] === {},
-      Get[FileNameJoin[{MBToolsDirectory, "barnesroutines.m"}]]]];
-  MBToolsLoaded = DownValues[MB`MBresolve] =!= {} && DownValues[BarnesRoutines`DoAllBarnes] =!= {};
+  RestoringLoadState[
+    Block[{$Output = {}, $ContextPath = FreshContextPath},
+      (* MB.m defines its own option Verbose: the warning Verbose::shdw on loading it is expected *)
+      If[DownValues[MB`MBresolve] === {},
+        Quiet[Get[FileNameJoin[{MBToolsDirectory, "MB.m"}]], General::shdw];
+        Quiet[Get[FileNameJoin[{MBToolsDirectory, "MBresolve.m"}]], General::shdw]];
+      If[DownValues[BarnesRoutines`DoAllBarnes] === {},
+        Get[FileNameJoin[{MBToolsDirectory, "barnesroutines.m"}]]]];
+    MBToolsLoaded = DownValues[MB`MBresolve] =!= {} && DownValues[BarnesRoutines`DoAllBarnes] =!= {}];
   Return[MBToolsLoaded]];
 
 
@@ -236,11 +310,12 @@ LoadSymbolicSum[] := Module[{SymbolicSumFile, Folder},
      MBAnalytica`Private`NotEvaluated; its own context stays off the user's path *)
   (* as in a fresh kernel after MB.m, MBresolve.m and barnesroutines.m, with MBAnalytica` first so that MBSymbolicSum's
      option symbols are those of MBEvaluate *)
-  Block[{$ContextPath = Join[{"MBAnalytica`", "BarnesRoutines`", "MB`"}, FreshContextPath], $Output = {}},
-    Get[SymbolicSumFile];
-    SymbolicSumContextPath = $ContextPath];
-  LoadOneFoldHyp[];
-  SymbolicSumLoaded = DownValues[MBAnalytica`SymbolicSum`MBCH2MPL] =!= {};
+  RestoringLoadState[
+    Block[{$ContextPath = Join[{"MBAnalytica`", "BarnesRoutines`", "MB`"}, FreshContextPath], $Output = {}},
+      Get[SymbolicSumFile];
+      SymbolicSumContextPath = $ContextPath];
+    LoadOneFoldHyp[];
+    SymbolicSumLoaded = DownValues[MBAnalytica`SymbolicSum`MBCH2MPL] =!= {}];
   Return[SymbolicSumLoaded]];
 
 
@@ -249,13 +324,14 @@ LoadSymbolicSum[] := Module[{SymbolicSumFile, Folder},
    path *)
 LoadOneFoldHyp[] := Module[{},
   If[TrueQ[OneFoldHypLoaded], Return[True]];
-  Block[{$ContextPath = $ContextPath},
-    Get[FileNameJoin[{PackageRoot, "src", "SymbolicSum", "OneFoldHyp.wl"}]]];
-  OneFoldHypLoaded = DownValues[MBAnalytica`OneFoldHyp`OneFoldHypExpand] =!= {};
+  RestoringLoadState[
+    Block[{$ContextPath = $ContextPath},
+      Get[FileNameJoin[{PackageRoot, "src", "SymbolicSum", "OneFoldHyp.wl"}]]];
+    OneFoldHypLoaded = DownValues[MBAnalytica`OneFoldHyp`OneFoldHypExpand] =!= {}];
   Return[OneFoldHypLoaded]];
 
 
-LoadSymbolicInt[] := Module[{Loader, StartDirectory},
+LoadSymbolicInt[] := Module[{Loader},
   If[TrueQ[SymbolicIntLoaded], Return[True]];
   (* the RISC packages of SymbolicSum load before the engine: the engine leaves symbols such as S, L$ and F$ in Global`,
      and HarmonicSums, Sigma and EvaluateMultiSums loaded after it share these names with them (L$::shdw, F$::shdw),
@@ -264,16 +340,19 @@ LoadSymbolicInt[] := Module[{Loader, StartDirectory},
   If[MemberQ[$MBAnalyticaMethods, "SymbolicSum"], LoadSymbolicSum[]];
   LoadMBTools[];
   CacheDirectory[];
-  StartDirectory = Directory[];
   Loader = FileNameJoin[{PackageRoot, "src", "SymbolicInt", "load_standard.m"}];
   (* the notices of the engine's files ("sidecar installed", "loaded") write to stdout directly, past $Output: the flag
-     Global`$mbtQuietStdout silences them (review of e4f55bd: an ExpandInt call printed a page of them) *)
-  Block[{$Output = {}, $ContextPath = FreshContextPath, Global`$mbtQuietStdout = True},
-    CheckAbort[Get[Loader], Null];
-    EngineContextPath = $ContextPath];
-  SetDirectory[StartDirectory];
-  SymbolicIntLoaded = TrueQ[Global`$MBStandardLoaded];
-  ShowOutputContexts[];
+     Global`$mbtQuietStdout silences them (review of e4f55bd: an ExpandInt call printed a page of them).  A loader that
+     misses a file it needs stops with a Throw (Global`$MBStandardThrowOnFailure): its abort would be held back with the
+     caller's, and the load would go on past it.  An abort of the caller now reaches the caller; it was taken for a
+     method that could not be loaded *)
+  RestoringLoadState[
+    Block[{$Output = {}, $ContextPath = FreshContextPath, Global`$mbtQuietStdout = True,
+        Global`$MBStandardThrowOnFailure = True},
+      Catch[Get[Loader], "MBStandardLoadFailed"];
+      EngineContextPath = $ContextPath];
+    SymbolicIntLoaded = TrueQ[Global`$MBStandardLoaded];
+    ShowOutputContexts[]];
   Return[SymbolicIntLoaded]];
 
 
@@ -637,19 +716,23 @@ RunSymbolicSum[MBInt_, MBVar_, Eps_, Lo_, Hi_, Opts_Association] := Module[{Seri
    closed every subkernel already; with no subkernel running, MBConicHulls launches two per core, and a SymbolicSum test
    that followed an engine call started 26 subkernels (review of 6aa6797).  A subkernel without the package (one that the
    engine launched) gets it, and LoadWorkers repeats its self-test of the parallel solver *)
-EnsureSymbolicSumKernels[] := Module[{Want, Have, Bare, Changed = False},
+(* With subkernels of the caller running, SymbolicSum solves in this kernel (CallerKernels): it launches none, and its
+   own subkernels of an earlier call stay as they are *)
+EnsureSymbolicSumKernels[] := Module[{Want, Own, Bare, Changed = False},
+  If[CallerKernels[] =!= {}, Return[0]];
   Want = KernelCount[];
-  Have = Length[Kernels[]];
-  If[Have < Want, Quiet[LaunchKernels[Want - Have]]; Changed = True];
-  If[Kernels[] === {}, Return[0]];
-  Bare = Quiet[ParallelEvaluate[Length[DownValues[MBAnalytica`SymbolicSum`Private`MBSolveOne]] === 0, Kernels[]]];
-  If[ListQ[Bare] && Length[Bare] === Length[Kernels[]] && MemberQ[Bare, True],
-    Scan[Quiet[MBAnalytica`SymbolicSum`Private`InitKernel[#]] &, Pick[Kernels[], Bare]];
+  Own = OwnKernels[];
+  If[Length[Own] < Want, Quiet[LaunchKernels[Want - Length[Own]]]; Changed = True];
+  Own = OwnKernels[];
+  If[Own === {}, Return[0]];
+  Bare = Quiet[ParallelEvaluate[Length[DownValues[MBAnalytica`SymbolicSum`Private`MBSolveOne]] === 0, Own]];
+  If[ListQ[Bare] && Length[Bare] === Length[Own] && MemberQ[Bare, True],
+    Scan[Quiet[MBAnalytica`SymbolicSum`Private`InitKernel[#]] &, Pick[Own, Bare]];
     Changed = True];
   (* the self-test of the parallel solver only when the pool changed or has not passed it *)
   If[Changed || ! TrueQ[MBAnalytica`SymbolicSum`Private`MBSymbolicSumParallelOk],
     Quiet[MBAnalytica`SymbolicSum`Private`LoadWorkers[]]];
-  Return[Length[Kernels[]]]];
+  Return[Length[Own]]];
 
 
 (* the time an engine step may take: no limit in practice by default (10^9 s; a limit only wastes the work done when it is
@@ -679,9 +762,10 @@ EngineRegulator[MBInt_, Eps_] := Module[{PltEps},
    packages is before the engine, and the faithful cubes, the HypExp blocks of the one-fold towers and the last folds of
    the parameter Subtraction ladder reuse the subkernels that run.  Those subkernels are closed before the engine runs
    (review of 6aa6797), as the piece workers of the engine closed every subkernel already; SymbolicSum launches its own
-   again before it sums (EnsureSymbolicSumKernels) *)
+   again before it sums (EnsureSymbolicSumKernels).  Only the package's own subkernels are closed: the engine sends
+   nothing to the subkernels of the caller (CallerKernels), whatever they have loaded *)
 CloseSymbolicSumKernels[] := Module[{Ks, Marks},
-  Ks = Kernels[];
+  Ks = OwnKernels[];
   If[Ks === {}, Return[0]];
   Marks = Quiet[ParallelEvaluate[MemberQ[$Packages, "HarmonicSums`"] || MemberQ[$Packages, "MBAnalytica`SymbolicSum`"], Ks]];
   If[! ListQ[Marks] || Length[Marks] =!= Length[Ks],
@@ -907,8 +991,9 @@ MBEvaluate[MBInt_, MBVar_, {Eps_Symbol, Ord_Integer}, Opts : OptionsPattern[]] :
   Resolved = {Method -> OptionValue[Method], Verbose -> OptionValue[Verbose], BarnesReduce -> OptionValue[BarnesReduce],
     Complex -> OptionValue[Complex], ParameterAssumptions -> (OptionValue[ParameterAssumptions] /. Rules1)};
   Back = Map[Reverse, Rules1];
-  Result = Block[{MBEvaluateBackRules = Back},
-    MBEvaluatePrivate[MBInt /. Rules1, If[MBVar === Automatic, Automatic, MBVar /. Rules1], {Eps, Ord}, Sequence @@ Resolved]];
+  (* the subkernels of the caller are left alone (WithCallerKernels) *)
+  Result = WithCallerKernels[Block[{MBEvaluateBackRules = Back},
+    MBEvaluatePrivate[MBInt /. Rules1, If[MBVar === Automatic, Automatic, MBVar /. Rules1], {Eps, Ord}, Sequence @@ Resolved]]];
   Result = Result /. Back;
   Return[Result]];
 
