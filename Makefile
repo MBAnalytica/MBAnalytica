@@ -81,7 +81,12 @@ ifeq ($(OS),Darwin)
     PKG_CONFIG_PATH=$(ROOT)/dep/IntVolFLINT/flint/lib/pkgconfig:$(BREW_PREFIX)/lib/pkgconfig
   OMP_ROOT := $(if $(BREW),$(shell brew --prefix libomp 2>/dev/null),)
   CMAKE_PLATFORM := -DCMAKE_CXX_COMPILER=/usr/bin/clang++ $(if $(OMP_ROOT),-DOpenMP_ROOT=$(OMP_ROOT),)
-  MIMALLOC := $(if $(BREW),$(if $(shell brew --prefix mimalloc 2>/dev/null),ON,OFF),OFF)
+  # mimalloc, an optional allocator of HyperFLINT, is linked only when Homebrew has installed version 3.3 or later, the
+  # oldest one the build accepts; brew --prefix mimalloc names a prefix also when the formula is absent, which turned the
+  # allocator on and made cmake fail (review of 872a50e), so the installed versions are read instead
+  MIMALLOC_VERSIONS := $(if $(BREW),$(shell brew list --versions mimalloc 2>/dev/null),)
+  MIMALLOC := $(if $(shell echo '$(MIMALLOC_VERSIONS)' | awk '{for (i = 2; i <= NF; i++) {split($$i, v, "."); \
+    if (v[1] + 0 > 3 || (v[1] + 0 == 3 && v[2] + 0 >= 3)) {print "yes"; exit}}}'),ON,OFF)
   DEPS_COMMAND := brew install cmake flint gmp mpfr libomp mimalloc ginac python
 else ifneq ($(shell command -v dnf 2>/dev/null),)
   BUILD_ENV :=
@@ -160,6 +165,8 @@ check:
 	elif [ -f "$(FLINT_PREFIX)/lib/pkgconfig/flint.pc" ]; then echo "  found    flint $(FLINT_LOCAL_VERSION) (private build in dep/IntVolFLINT/flint; the system FLINT is older than $(FLINT_MIN))"; \
 	else echo "  note     the system FLINT is absent or older than $(FLINT_MIN): make builds FLINT $(FLINT_LOCAL_VERSION) in dep/IntVolFLINT/flint"; fi; \
 	if [ -n "$(GINSH)" ]; then echo "  found    ginsh ($(GINSH))"; else echo "  MISSING  ginsh (GiNaC)"; missing=1; fi; \
+	if [ "$(OS)" = Darwin ]; then if [ "$(MIMALLOC)" = ON ]; then echo "  found    mimalloc $(wordlist 2,99,$(MIMALLOC_VERSIONS))"; \
+	  else echo "  note     mimalloc 3.3 or later is not installed: HyperFLINT is built without this optional allocator"; fi; fi; \
 	if [ -n "$(PYTHON3)" ]; then echo "  found    python3 ($(PYTHON3))"; else echo "  MISSING  python3"; missing=1; fi; \
 	if [ -n "$(WOLFRAMSCRIPT)" ]; then echo "  found    wolframscript ($(WOLFRAMSCRIPT))"; \
 	else echo "  MISSING  wolframscript (it comes with Mathematica; set WOLFRAMSCRIPT=/path if it is not on PATH)"; missing=1; fi; \
