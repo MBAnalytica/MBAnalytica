@@ -83,7 +83,7 @@ ifeq ($(OS),Darwin)
   CMAKE_PLATFORM := -DCMAKE_CXX_COMPILER=/usr/bin/clang++ $(if $(OMP_ROOT),-DOpenMP_ROOT=$(OMP_ROOT),)
   # mimalloc, an optional allocator of HyperFLINT, is linked only when Homebrew has installed version 3.3 or later, the
   # oldest one the build accepts; brew --prefix mimalloc names a prefix also when the formula is absent, which turned the
-  # allocator on and made cmake fail (review of 872a50e), so the installed versions are read instead
+  # allocator on and made cmake fail, so the installed versions are read instead
   MIMALLOC_VERSIONS := $(if $(BREW),$(shell brew list --versions mimalloc 2>/dev/null),)
   MIMALLOC := $(if $(shell echo '$(MIMALLOC_VERSIONS)' | awk '{for (i = 2; i <= NF; i++) {split($$i, v, "."); \
     if (v[1] + 0 > 3 || (v[1] + 0 == 3 && v[2] + 0 >= 3)) {print "yes"; exit}}}'),ON,OFF)
@@ -227,7 +227,7 @@ upstream:
 # ---- HyperFLINT ---------------------------------------------------------------------------------------------------
 
 # the binaries depend on every source, header and CMake file of the fork (outside its build folders), so that a changed
-# source rebuilds them (audit of 2026-11-09: newer sources left "make hyperflint" with nothing to do)
+# source rebuilds them (newer sources left "make hyperflint" with nothing to do)
 HF_SOURCES := $(shell find "$(HF_SRC)" -path "$(HF_SRC)/build*" -prune -o -type f \( -name "*.cpp" -o -name "*.hpp" \
   -o -name "*.h" -o -name "*.c" -o -name "*.cc" -o -name "*.inc" -o -name "CMakeLists.txt" -o -name "*.cmake" \
   -o -name "CMakePresets.json" -o -name "*.map" -o -name "exports.txt" \) -print 2>/dev/null)
@@ -303,7 +303,7 @@ tables:
 # ---- config.m: the paths found on this machine, read by MBAnalytica.wl and by every worker ------------------------
 
 # config.m reads .python, so it is written after the python target (with make -j it read .python before python had
-# written it and recorded "Python" -> ""; audit of 2026-11-09), through a temporary file and a rename
+# written it and recorded "Python" -> ""), through a temporary file and a rename
 config: python
 	@{ echo "(* written by make on $$(date '+%Y-%m-%d %H:%M'); run make config to refresh it *)"; \
 	   echo "<|"; \
@@ -326,8 +326,8 @@ test:
 	"$(WOLFRAMSCRIPT)" -file "$(ROOT)/tests/InstallTest.wls" 2>&1 > "$$log"; status=$$?; \
 	echo "(the full output of the test is in $$log)"; exit $$status
 
-# the regression tests of the defects found in the audit of 2026-11-09 (exact results or controlled refusals), and the
-# tests of the native job caches; a nonzero exit code when any test fails
+# the regression tests (exact results or controlled refusals) and the tests of the native job caches; a nonzero exit
+# code when any test fails
 regression:
 	@if [ -z "$(WOLFRAMSCRIPT)" ]; then echo "wolframscript not found; set WOLFRAMSCRIPT=/path/to/wolframscript"; exit 1; fi
 	"$(WOLFRAMSCRIPT)" -file "$(ROOT)/tests/RegressionTest.wls"
