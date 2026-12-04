@@ -87,10 +87,10 @@ PrlimitTool[] := PrlimitTool[] = FindCommand["prlimit"];
 (* the Perl fallback of timeout(1): a supervisor that starts the command as the leader of a new process group, waits for
    it, and at the limit sends TERM to the whole group, KILL to whatever is left after five seconds, reaps the command
    and exits with 124, as GNU timeout does.  "alarm; exec" killed only the command itself, and its children kept
-   running (audit of 2026-11-09).  The clock is the high-resolution one of Time::HiRes, since the integer seconds of
+   running.  The clock is the high-resolution one of Time::HiRes, since the integer seconds of
    time() ended a 1 s limit after as little as 0.3 s, and TERM, INT or HUP sent to the supervisor stops the command's
-   group the same way before the supervisor exits, since its command and their children kept running (review of
-   a6af3be).  An aborted RunProcess kills the process group of the supervisor with KILL, which no handler sees, so the
+   group the same way before the supervisor exits, since its command and their children kept running.
+   An aborted RunProcess kills the process group of the supervisor with KILL, which no handler sees, so the
    command's group also holds a watcher that waits on a pipe whose only writer is the supervisor: when the supervisor
    ends, for whatever reason, the watcher kills the command's group (an aborted TimeConstrained left the command and
    its children running).  The script contains no single quote, so that ShellQuote can quote it *)

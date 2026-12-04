@@ -55,7 +55,7 @@ CosmoVertexCoefficients[Edges_List, Later_List, XX_List, YY_List, KLegs_List] :=
    on which it is the later end, so the pushes follow the oriented tree, which has no cycle, and every vertex pushes into
    at most one other.  One pass in a topological order of the oriented tree (every later end before the earlier end of
    its line) adds each accumulated coefficient to its target: the same sums as the NV rounds of propagation over all
-   vertices before, which took 3.8 s for the push search of a chain of 14 vertices (review of c51fb0a).  The order is the
+   vertices before, which took 3.8 s for the push search of a chain of 14 vertices.  The order is the
    same for every push map of an orientation: CosmoPushChoices computes it once *)
 CosmoPushOrder[Edges_List, Later_List, NV_Integer] :=
   TopologicalSort[Graph[Range[NV], MapThread[DirectedEdge[#2, First[DeleteCases[#1, #2]]] &, {Edges, Later}]]];
@@ -78,7 +78,7 @@ CosmoPushed[Edges_List, Push_List, C0_List, Order_List] := Module[{Cs, T1},
    coefficient either identically zero in the energies (its monomial is dropped, as at the boundary x_i = y_i of a
    mixing vertex) or positive at the point, fewest pushes first, then in canonical order.  The maps are formed one
    number of pushes at a time and the search stops after Wanted valid ones: all Tuples of the options were formed and
-   tested before, while the call needs the first one or the "PushChoice"-th (review of e4f55bd) *)
+   tested before, while the call needs the first one or the "PushChoice"-th *)
 CosmoPushChoices[Edges_List, Later_List, XP_List, YP_List, KP_List, XX_List, YY_List, KLegs_List, Wanted_ : Infinity] :=
  Module[{NV, Options1, C0, CS, ValidQ, Good = {}, Level, Order1},
   NV = Length[XP];
@@ -172,7 +172,7 @@ CosmoOrientation[Edges_List, Later_List, Push_List, BaseV_Integer, RV_List, NuL_
   M = MJ[[1]];
   J = MJ[[2]];
   (* the construction runs on private symbols without values: Global`u1 or Global`z1 with a value in the notebook were
-     substituted into the integrand (2^z1, ComplexInfinity; audit of 2026-11-09); the names of the result are chosen
+     substituted into the integrand (2^z1, ComplexInfinity); the names of the result are chosen
      at the end by CosmoOutputSymbol *)
   Xi = Table[Unique["MBAnalytica`Private`CosmoXi"], {L1, NL}];
   Ww = Table[Unique["MBAnalytica`Private`CosmoW"], {L1, NL}];
@@ -229,8 +229,8 @@ CosmoOrientation[Edges_List, Later_List, Push_List, BaseV_Integer, RV_List, NuL_
     MapIndexed[#1 -> "z" <> ToString[First[#2]] &, Zm]];
   Names1 = Select[Names1, ! FreeQ[{Integrand, URules}, First[#]] &];
   (* the names of the result differ from each other and from the symbols of the input: "VariableName" -> "z" gave the
-     kinematic variables the names of the folds, z1^z1, and energies named u1, u2 met the default names (review of
-     a6af3be).  A clash is refused, since a renaming the user did not ask for would be as confusing *)
+     kinematic variables the names of the folds, z1^z1, and energies named u1, u2 met the default names.  A clash is
+     refused, since a renaming the user did not ask for would be as confusing *)
   OutNames = Map[Last, Names1];
   InNames = DeleteDuplicates[Map[SymbolName, Cases[{XX, YY, KLegs, RV, NuL}, S1_Symbol /; Context[S1] =!= "System`", {0, Infinity}]]];
   Clash = Union[Select[Tally[OutNames], Last[#] > 1 &][[All, 1]], Intersection[OutNames, InNames]];
@@ -287,10 +287,10 @@ CosmoTreeMB[Edges_List, RV_List, NuL_List, OptionsPattern[]] := Module[{NV, NL, 
   {XX, YY} = Energies;
   KLegs = OptionValue["KLegs"];
   (* an inexact exponent or order is refused: 0.5 and 1.5 passed the exact checks below and gave a zero integrand for
-     every orientation, and the representation is exact (review of a6af3be) *)
+     every orientation, and the representation is exact *)
   Do[If[! FreeQ[V1, _?InexactNumberQ], Message[CosmoTreeMB::inexact, V1]; Return[$Failed, Module]],
     {V1, Join[RV, NuL, If[MatrixQ[KLegs] || ListQ[KLegs], Map[Last, KLegs], {}]]}];
-  (* an exact order n + 1/2 with n != 0 gave a zero integrand for every orientation (audit of 2026-11-09) *)
+  (* an exact order n + 1/2 with n != 0 gave a zero integrand for every orientation *)
   Do[If[NumericQ[Nu1],
       Which[
         IntegerQ[Nu1 - 1/2] && Nu1 =!= 1/2, Message[CosmoTreeMB::exact, Nu1]; Return[$Failed, Module],

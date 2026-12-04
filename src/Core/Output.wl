@@ -169,7 +169,7 @@ RealFunctionQ[Function1_, Vars_List] := Module[{Args},
    PolyLogTools, and every other function with the head of a package or of the user, such as f[x].  ComplexExpand writes
    out the real and imaginary parts of the functions of Mathematica, or keeps them (Im[Gamma[x]]), but reads a head that
    it does not know as a real function: I PolyLogTools`Li[{2}, {x}] had the real part 0 for x > 1 instead of
-   -Im[Li[{2}, {x}]] = Pi Log[x] (review of f57501b).  A function that is not proved real keeps its real and imaginary
+   -Im[Li[{2}, {x}]] = Pi Log[x].  A function that is not proved real keeps its real and imaginary
    parts explicitly, which is exact *)
 RealPartFunctions[Expr_] := DeleteDuplicates[Join[
   Cases[Expr, FunctionPattern | _PolyLogTools`Li | _PolyLogTools`H, {0, Infinity}],
@@ -296,7 +296,7 @@ RealPart[Expr_, Vars_List] := Module[{Functions, Deadline, RealQ, Holders, RealH
    at unit argument), an unevaluated hypergeometric function or summation.  The symbols of the input, the kinematic
    variables, are in the class whatever their context: a parameter of a package's private context was taken for a
    leftover, and Gamma[-z] Gamma[1 + z] p^z with p = AuditUser`Private`x was refused by every method instead of
-   1/(1 + p) (review of f57501b) *)
+   1/(1 + p) *)
 OutsideOutputClass[Coef_] := OutsideOutputClass[Coef, {}];
 OutsideOutputClass[Coef_, Allowed_List] := Module[{Atoms},
   Atoms = Cases[{Coef}, S1_Symbol :> S1, {0, Infinity}, Heads -> True];
@@ -307,7 +307,7 @@ OutsideOutputClass[Coef_, Allowed_List] := Module[{Atoms},
       MemberQ[{"HypExp`", "Sigma`", "EvaluateMultiSums`"}, Ctx] ||
       (Ctx === "System`" && MemberQ[{"Hypergeometric0F1", "Hypergeometric1F1", "Hypergeometric2F1", "HypergeometricPFQ",
         "AppellF1", "AppellF2", "AppellF3", "AppellF4", "Sum", "NSum", "Indeterminate", "ComplexInfinity", "DirectedInfinity",
-        (* an unfinished expansion, integration or limit (audit of 2026-11-09: an accepted coefficient contained
+        (* an unfinished expansion, integration or limit (an accepted coefficient contained
            SeriesData and Re[Gamma[e]] of the regulator, and Inactive[Integrate] passed the class check) *)
         "SeriesData", "Series", "SeriesCoefficient", "O", "Integrate", "NIntegrate", "Inactive", "Inactivate", "Limit",
         "Derivative", "Hold", "HoldForm", "HoldComplete", "Unevaluated"}, Name1])]]]]]];
@@ -345,7 +345,7 @@ TidyMapped[Expr_] := Module[{Res, Functions},
 (* exact points of the domain Cond of the variables Vars, at most K of them: the same value for every variable, in the
    order of Values1, then increasing and decreasing sequences, then the tuples of the first Width values, generated one
    at a time and at most Cap of them, then FindInstance.  The tuples were built all at once and every one of them was
-   tested even when the first point was enough: 2^18 tuples for 18 variables (review of 07d9877).  A coordinate that
+   tested even when the first point was enough: 2^18 tuples for 18 variables.  A coordinate that
    FindInstance returns exactly is kept, any other is rationalized only as far as the point stays in the domain:
    Rationalize to 1/1000 took the point {1/2, 999999/2000000} of 0 < u - v < 10^-6 to {1/2, 1/2}, outside the domain *)
 DomainSample[Cond_, Vars_List, K_Integer, Values1_List, Width_Integer, Cap_Integer] := Module[{N1, Found, Try, M,
@@ -422,7 +422,7 @@ BaseMonomial[A_, Bases_List, Vars_List] := Module[{VarPattern, BaseExps, AExps, 
    An identity where every such base is positive, and the continuation of the integral, which depends on the kinematic
    variables through the principal logarithms of its bases.  The principal logarithm of the monomial is not: SymbolicSum
    wrote the value of Gamma[-s]^3 Gamma[1 + s]^3 x^s y^s with Log[1/(x y)], which at x = y = -1 lacks the 2 Pi I of
-   Log[x] + Log[y] (review of 07d9877).  Only monomials in the bases are rewritten, no other logarithm *)
+   Log[x] + Log[y].  Only monomials in the bases are rewritten, no other logarithm *)
 SignedLog[C1_] := If[TrueQ[C1 > 0], Log[C1], Log[-C1] + I Pi];
 FaithfulLogs[Coef_ConditionalExpression, Bases_List, Vars_List] :=
   ConditionalExpression[FaithfulLogs[First[Coef], Bases, Vars], Coef[[2]]];
@@ -448,7 +448,7 @@ FaithfulLogs[Coef_, Bases_List, Vars_List] := Module[{VarPattern, Logs, Powers, 
    depends on the variables through their principal logarithms.  Any other function of the variables (a G function, a
    logarithm of another expression) has branches of its own, which need not follow the bases: ExpandInt wrote Log[x]
    as G[x/(x - 1), 1], and the value of Gamma[-s]^3 Gamma[1 + s]^3 x^(2 s) at x = -1 was 5 Pi^2/4 instead of
-   -3 Pi^2/4 (review of 07d9877) *)
+   -3 Pi^2/4 *)
 SeparableBasesQ[Bases_List, Vars_List] := Module[{Owners},
   If[Length[Bases] <= 1, Return[True]];
   Owners = Map[Select[Vars, Function[V, ! FreeQ[#, V]]] &, Bases];

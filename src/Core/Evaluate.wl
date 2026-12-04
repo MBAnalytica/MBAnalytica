@@ -17,7 +17,7 @@
 (* $KernelLaunch when the user set it; otherwise 4, at most one per core, and at most what the free memory holds: an
    engine worker loads PolyLogTools with the weight-10 HPL tables, about 3.5 GB, and the main kernel needs as much *)
 (* $KernelLaunch = 0 is no serial mode: the summation stack starts kernels of its own when none run (MBConicHulls two
-   per core, 48 on a 24-core machine, review of e4f55bd), so zero or a negative number is refused with a message and one
+   per core, 48 on a 24-core machine), so zero or a negative number is refused with a message and one
    subkernel is used *)
 KernelCount[] := Module[{Asked, FreeGB, ByMemory},
   Asked = Global`$KernelLaunch;
@@ -31,7 +31,7 @@ KernelCount[] := Module[{Asked, FreeGB, ByMemory},
 
 
 (* the subkernels that the caller launched are the caller's: no method loads a package into them, sends work or
-   definitions to them, or closes them (review of 872a50e: SymbolicSum loaded HarmonicSums into them, and ExpandInt and
+   definitions to them, or closes them (SymbolicSum loaded HarmonicSums into them, and ExpandInt and
    Subtraction closed them, as subkernels with the summation packages and as the pools of their parallel steps).
    MBEvaluate records the subkernels that run when it starts, less those that the package left running after an earlier
    call, in Global`$MBAnalyticaCallerKernels, which the methods read; every subkernel that runs when it returns, also
@@ -41,7 +41,7 @@ KernelCount[] := Module[{Asked, FreeGB, ByMemory},
    over every running subkernel (ParallelMap, ParallelSubmit) run in this kernel.  So does Sigma, which SymbolicSum calls:
    its nullspace solver loads Sigma into every running subkernel, sets their thread number, maps its rows over them and
    closes the largest when the memory is short, unless System`Parallel`$SubKernel is True, which it is then here too
-   (review of 872a50e: a pool that the caller launched after a SymbolicSum call got Sigma and HarmonicSums with the next
+   (a pool that the caller launched after a SymbolicSum call got Sigma and HarmonicSums with the next
    one).  The parallel functions and LaunchKernels do not read that flag *)
 OwnedKernels = {};
 
@@ -69,7 +69,7 @@ WithCallerKernels[Body_] := Module[{Callers, Finished = False, Result},
 
 
 (* a call ended by an abort or a time limit leaves the package's own subkernels working for it, and the evaluations it had
-   queued would run on the next subkernels launched (LaunchKernels::req, review of 872a50e): the package's subkernels are
+   queued would run on the next subkernels launched (LaunchKernels::req): the package's subkernels are
    closed, and with no subkernel of the caller running the queue is emptied.  AbortKernels[] is not used: it waits for
    every subkernel to acknowledge the abort, which a subkernel inside a native call never does (uint_close_lib.m, the
    note of 2 October 2026) *)
@@ -177,7 +177,7 @@ RuleListsHash[Name_String] := Quiet[ToExpression["System`" <> Name, InputForm,
 
 (* the rules of these packages in System symbols, by name of the symbol; none while no package of theirs is loaded.  The
    scan of the 7700 System symbols took 0.45 s, three times per call of MBEvaluate; it is kept under a hash of all their
-   rules, which takes 0.05 s, so that a rule added, changed or removed since gives a new scan (review of a6af3be).  A few
+   rules, which takes 0.05 s, so that a rule added, changed or removed since gives a new scan.  A few
    states are kept, since a call inside WithoutSymbolicSumRules sees the rules set aside *)
 SymbolicSumRulesCache = <||>;
 SymbolicSumRules[] := Module[{Loaded, Names1, Key1, Rules1},
@@ -257,7 +257,7 @@ ShowOutputContexts[] := Module[{},
 FreshContextPath = {"System`", "Global`"};
 
 
-(* every method loads whole or not at all (review of 872a50e).  A load stopped part way by an abort or a time limit left
+(* every method loads whole or not at all.  A load stopped part way by an abort or a time limit left
    the kernel broken for the rest of the session: $Context stayed the private context of the file being read, so that
    every later MBEvaluate[...] came back unevaluated; a package that had begun to load counted as loaded, so that a load
    stopped in HPL left every later ExpandInt call failing, and one stopped in MBConicHulls left SymbolicSum without its
@@ -342,7 +342,7 @@ LoadSymbolicInt[] := Module[{Loader},
   CacheDirectory[];
   Loader = FileNameJoin[{PackageRoot, "src", "SymbolicInt", "load_standard.m"}];
   (* the notices of the engine's files ("sidecar installed", "loaded") write to stdout directly, past $Output: the flag
-     Global`$mbtQuietStdout silences them (review of e4f55bd: an ExpandInt call printed a page of them).  A loader that
+     Global`$mbtQuietStdout silences them (an ExpandInt call printed a page of them).  A loader that
      misses a file it needs stops with a Throw (Global`$MBStandardThrowOnFailure): its abort would be held back with the
      caller's, and the load would go on past it.  An abort of the caller now reaches the caller; it was taken for a
      method that could not be loaded *)
@@ -450,7 +450,7 @@ KinematicBases[MBInt_, Kinematics_List] := Module[{VarPattern, Powers, Kin, Num,
    Read off the structure: an expression free of the variables, a variable, a sum or product of rational expressions,
    or an integer power of one.  Any other function of the variables counts as not rational, and taking such a factor out
    of the integral is always exact.  Together built the common denominator first: a prefactor of 100 logarithms over
-   x + k took more than 15 s to classify (review of c51fb0a) *)
+   x + k took more than 15 s to classify *)
 RationalFunctionQ[F_, Vars_List] := Which[
   FreeQ[F, Alternatives @@ Vars], True,
   MemberQ[Vars, F], True,
@@ -464,7 +464,7 @@ RationalFunctionQ[F_, Vars_List] := Which[
    The methods solve the rest, and the coefficients are multiplied by the prefactor as the user wrote it, with its
    principal branch, before the real part is taken.  Inside the methods Log[-x] became Log[x] + I Pi, exact on the
    derivation domain 0 < x < 1, and that was continued to every x as if it came from the integral: the value of
-   Log[-x] x^ep Gamma[-z] Gamma[1 - z] Gamma[1 + z]^2 at x = -1 was I Pi instead of 0 (review of 5045340) *)
+   Log[-x] x^ep Gamma[-z] Gamma[1 - z] Gamma[1 + z]^2 at x = -1 was I Pi instead of 0 *)
 SplitPrefactor[MBInt_, Kinematics_List, Eps_] := Module[{Inside, Factors, Outside, Others},
   If[Kinematics === {} || Head[MBInt] =!= Times, Return[{1, MBInt}]];
   Inside = Alternatives @@ Append[IntegrationVariables[MBInt, Eps], Eps];
@@ -541,7 +541,7 @@ RayEnd[Proj_, V_] := Module[{Lower, Upper},
    which the methods were built and validated: the affine map V -> a + (b - a) V for a projection a < V < b with finite
    rational ends, and the inversion V -> c/V for an unbounded one, V > c with c > 0 or V < c with c < 0 (not for the
    variables of NoInversion).  A variable keeps its name, since the summation packages order the variables by name
-   (renaming the kinematic variables broke EvaluateMultiSums on Appell F1, audit of 2026-11-09), so Forward and Back are
+   (renaming the kinematic variables broke EvaluateMultiSums on Appell F1), so Forward and Back are
    rules on the same symbols, applied once each; nothing changes for a projection (0, 1).  Mapped is the derivation
    domain in the mapped variables, Inverted the inverted variables *)
 UnitMaps[Domain1_, Kinematics_List, NoInversion_List] := Module[{Forward, Back, Inverted, Mapped},
@@ -689,7 +689,7 @@ RunSymbolicSum[MBInt_, MBVar_, Eps_, Lo_, Hi_, Opts_Association] := Module[{Seri
   (* a one-fold integral Gamma(-z) Prod Gamma(m_i + c_i eps + z)^k_i X^z of the pFp-1 class whose contour separates the
      poles of Gamma(-z): its residue series is expanded in harmonic sums and summed with their generating functions,
      and the result is kept only if its Taylor coefficients in X agree exactly with those of the series.  It comes
-     before the summation packages are loaded, which it does not need (review of e4f55bd) *)
+     before the summation packages are loaded, which it does not need *)
   If[LoadOneFoldHyp[],
     OneFold = Block[{MBAnalytica`OneFoldHyp`OneFoldHypDomain = Opts["Domain"]},
       Quiet[TimeConstrained[MBAnalytica`OneFoldHyp`OneFoldHypExpand[MBInt, Eps, {Lo, Hi}], 900, $Failed]]];
@@ -714,7 +714,7 @@ RunSymbolicSum[MBInt_, MBVar_, Eps_, Lo_, Hi_, Opts_Association] := Module[{Seri
 (* the subkernels of the SymbolicSum method before it sums: KernelCount[] of them, each with MBSymbolicSum loaded.  The
    engine closes the subkernels with the summation packages before it runs (CloseSymbolicSumKernels), and its piece workers
    closed every subkernel already; with no subkernel running, MBConicHulls launches two per core, and a SymbolicSum test
-   that followed an engine call started 26 subkernels (review of 6aa6797).  A subkernel without the package (one that the
+   that followed an engine call started 26 subkernels.  A subkernel without the package (one that the
    engine launched) gets it, and LoadWorkers repeats its self-test of the parallel solver *)
 (* With subkernels of the caller running, SymbolicSum solves in this kernel (CallerKernels): it launches none, and its
    own subkernels of an earlier call stay as they are *)
@@ -760,8 +760,8 @@ EngineRegulator[MBInt_, Eps_] := Module[{PltEps},
    symbols (95 for D, 12 for Series, ...) change the engine: WithoutSymbolicSumRules sets them aside in this kernel only.
    MBSymbolicSum.wl loads these packages into every subkernel as it loads, which in an installation with the summation
    packages is before the engine, and the faithful cubes, the HypExp blocks of the one-fold towers and the last folds of
-   the parameter Subtraction ladder reuse the subkernels that run.  Those subkernels are closed before the engine runs
-   (review of 6aa6797), as the piece workers of the engine closed every subkernel already; SymbolicSum launches its own
+   the parameter Subtraction ladder reuse the subkernels that run.  Those subkernels are closed before the engine runs,
+   as the piece workers of the engine closed every subkernel already; SymbolicSum launches its own
    again before it sums (EnsureSymbolicSumKernels).  Only the package's own subkernels are closed: the engine sends
    nothing to the subkernels of the caller (CallerKernels), whatever they have loaded *)
 CloseSymbolicSumKernels[] := Module[{Ks, Marks},
@@ -837,7 +837,7 @@ EngineRoute["Subtraction"] = "Subtraction";
    expression such as Gamma[Eps] or a nested SeriesData left in the result is not a Laurent coefficient *)
 (* True when every term of the expanded expression is a factor free of Eps times an integer power of Eps.  The check
    comes before Coefficient, which drops what is not a power of Eps: Gamma[ep] has the "coefficient" 0 of ep^1, and
-   1/ep + Gamma[ep] the coefficient 1 of 1/ep (review of a6af3be) *)
+   1/ep + Gamma[ep] the coefficient 1 of 1/ep *)
 LaurentPolynomialQ[Expanded_, Eps_] := Module[{Terms},
   Terms = If[Head[Expanded] === Plus, List @@ Expanded, {Expanded}];
   Return[AllTrue[Terms, Function[T1, Module[{K1 = Quiet[Exponent[T1, Eps]]},
@@ -924,7 +924,7 @@ MBEvaluate[MBInt_, {Eps_Symbol, Ord_Integer}, Opts : OptionsPattern[]] :=
 (* a kinematic variable or parameter whose name the dependencies read as one of their own constants or functions is
    replaced by a private symbol before any method sees the integral, and restored in the result.  The dependencies name
    their constants z2, z3, ln2, Log2, li4half or et1 and their functions S, H and G, and several steps of the methods
-   convert symbols by their names: a parameter called z2 came back as Zeta[2] (audit of 2026-11-09).  The private names
+   convert symbols by their names: a parameter called z2 came back as Zeta[2].  The private names
    match none of these names.  Only such symbols are replaced: the integration variables, the symbols in the arguments
    of the Gamma and polygamma functions, never reach the result, and replacing every symbol changed the order of the
    kinematic variables against the internal symbols of the summation, after which EvaluateMultiSums summed none of the
@@ -932,9 +932,9 @@ MBEvaluate[MBInt_, {Eps_Symbol, Ord_Integer}, Opts : OptionsPattern[]] :=
 (* the methods name some of their own variables in Global` as well: the summation method its integration variables
    MBSymbolicSumIntVar1, ... and the phase MBSymbolicSumPhase of a negative base, the engine its Euler variables fcv1, ...
    and parameters psParameter1, ...; a parameter called MBSymbolicSumIntVar1 became the integration variable and the
-   result -1/6 instead of MBSymbolicSumIntVar1/2 (review of e4f55bd) *)
+   result -1/6 instead of MBSymbolicSumIntVar1/2 *)
 (* LinInf and sinf are the markers of EvaluateMultiSums for a divergent sum and an inner sum it could not do, in Global`:
-   a parameter of either name made SymbolicSum refuse the Barnes kernel (review of 07d9877) *)
+   a parameter of either name made SymbolicSum refuse the Barnes kernel *)
 DependencyNameQ[S1_Symbol] := Module[{Name},
   Name = SymbolName[S1];
   Return[StringMatchQ[Name, RegularExpression["(z|ln|Log|li|et)[0-9].*"]] || MemberQ[{"S", "H", "G", "LinInf", "sinf"}, Name] ||
@@ -943,9 +943,9 @@ DependencyNameQ[S1_Symbol] := Module[{Name},
 
 (* a prefix of the private names that no symbol of the session, in any context, starts with, so that a private name is
    neither a symbol of the input nor a symbol with a value: the fixed names Global`mbaUserSymbol0001, ... merged z2 with
-   an input symbol of that name, and a value given to that name entered the result (review of a6af3be).  The private
+   an input symbol of that name, and a value given to that name entered the result.  The private
    symbols are kept and used again: removing them after every call left the memoized values of LeadingPole under
-   Removed["mbaUserSymbol0001"], one more per call (review of e4f55bd), so a name is taken only when a symbol of that
+   Removed["mbaUserSymbol0001"], one more per call, so a name is taken only when a symbol of that
    name exists that this package did not create, has a value, or occurs in the integral.  The numbers keep the canonical
    order of the original symbols *)
 PrivateSymbolNames = {};
@@ -969,7 +969,7 @@ FreshPrefix[Input_, Count_Integer] := Module[{Prefix, Free},
 
 (* the private names are chosen free of every symbol of the input: the integral, the kinematic variables, the regulator
    and the assumptions.  With the integral and the variables only, an assumption on a symbol named like the private
-   name of z2, Global`mbaUserSymbol0001 < 1, became z2 < 1, and a regulator of that name became z2 (review of 07d9877) *)
+   name of z2, Global`mbaUserSymbol0001 < 1, became z2 < 1, and a regulator of that name became z2 *)
 UserSymbolRules[MBInt_, MBVar_, Eps_] := UserSymbolRules[MBInt, MBVar, Eps, True];
 UserSymbolRules[MBInt_, MBVar_, Eps_, Assum_] := Module[{Symbols, Integration, Prefix, Names1},
   Symbols = Cases[{MBInt, If[MBVar === Automatic, {}, MBVar]}, S1_Symbol /; Context[S1] =!= "System`" && S1 =!= Eps,
@@ -985,7 +985,7 @@ UserSymbolRules[MBInt_, MBVar_, Eps_, Assum_] := Module[{Symbols, Integration, P
 
 (* the options are resolved here, against Options[MBEvaluate], and passed on explicitly: only the options of the call
    were passed before, and MBEvaluatePrivate then used its own defaults, so that SetOptions[MBEvaluate, Complex -> True]
-   had no effect (review of e4f55bd) *)
+   had no effect *)
 MBEvaluate[MBInt_, MBVar_, {Eps_Symbol, Ord_Integer}, Opts : OptionsPattern[]] := Module[{Rules1, Back, Result, Resolved},
   Rules1 = UserSymbolRules[MBInt, MBVar, Eps, OptionValue[ParameterAssumptions]];
   Resolved = {Method -> OptionValue[Method], Verbose -> OptionValue[Verbose], BarnesReduce -> OptionValue[BarnesReduce],
@@ -1029,11 +1029,11 @@ MBEvaluatePrivate[MBInt_, MBVar_, {Eps_Symbol, Ord_Integer}, OptionsPattern[]] :
     Message[MBEvaluate::unavailable, Method1];
     Return[$Failed]];
   (* the zero integrand has the zero expansion: MBresolve finds no contour for it, and the call returned $Failed with the
-     message that the leading pole could not be determined (review of 6aa6797) *)
+     message that the leading pole could not be determined *)
   If[MBInt === 0, Return[0]];
   (* MBresolve returns False for every integrand with a polygamma function of the integration variables, also when no
      contour has to be shifted (Gamma[-z] Gamma[1 + ep + z]^2 PolyGamma[0, 1 + ep + z]/Gamma[2 + ep + z]), so every
-     method refused it with the message that the leading pole could not be determined (review of 6aa6797).  A polygamma
+     method refused it with the message that the leading pole could not be determined.  A polygamma
      function free of the integration variables, a factor of the integrand, is resolved as any other *)
   Psi = IntegrationPolygammas[MBInt, Eps];
   If[Psi =!= {},
@@ -1091,7 +1091,7 @@ MBEvaluatePrivate[MBInt_, MBVar_, {Eps_Symbol, Ord_Integer}, OptionsPattern[]] :
      bases lie in (0, 1) and holds where they are positive.  It holds for all their values only when it is a rational
      function of the variables, of the logarithms of the bases and of their powers (ClosedInBasesQ), after the
      logarithms of monomials in the bases became sums of logarithms of the bases (FaithfulLogs); otherwise the result
-     carries the condition that these bases are positive, and the real part is taken there (review of 07d9877) *)
+     carries the condition that these bases are positive, and the real part is taken there *)
   (* a function with branches of its own left in the integrand of the methods (InputBranchQ): the result holds on the
      domain on which the methods derived it *)
   Validity = True;
