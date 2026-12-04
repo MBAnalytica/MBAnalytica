@@ -12,34 +12,57 @@
 (*Package Initiation*)
 
 
-(* claim the parallel kernels before MBConicHulls, which would start two per core: at least one, since with none running
-   MBConicHulls starts its own ($KernelLaunch = 0 gave 48 subkernels on a 24-core machine, review of e4f55bd) *)
-If[$KernelCount === 0 && $KernelID === 0,
-   LaunchKernels[If[IntegerQ[$KernelLaunch], Max[1, $KernelLaunch], Min[4, $ProcessorCount]]]];
+(* the subkernels of the caller, which MBEvaluate records in Global`$MBAnalyticaCallerKernels: nothing is loaded into
+   them and no work is sent to them (review of 872a50e: the package loaded HarmonicSums into them).  The parallel solver
+   distributes its work over every running subkernel (ParallelMap, ParallelSubmit), so with subkernels of the caller
+   running the structures are solved in this kernel; the package's own subkernels are the others *)
+MBAnalytica`SymbolicSum`Private`CallerKernels[] := With[{Ks = Global`$MBAnalyticaCallerKernels},
+  If[ListQ[Ks] && $KernelID === 0, Intersection[Ks, Kernels[]], {}]];
+MBAnalytica`SymbolicSum`Private`OwnKernels[] :=
+  If[$KernelID === 0, Complement[Kernels[], MBAnalytica`SymbolicSum`Private`CallerKernels[]], {}];
 
-(* hide the front end and silence printing so the encoded packages load quietly *)
+(* claim the parallel kernels before MBConicHulls, which would start two per core: at least one, since with none running
+   MBConicHulls starts its own ($KernelLaunch = 0 gave 48 subkernels on a 24-core machine, review of e4f55bd).  Quietly,
+   as everywhere else: a time limit that ran out while a method loads is held back until the load ends, but the launcher's
+   own CheckAbort sees it and prints LinkConnect::linkc; the next call launches the subkernels again *)
+If[$KernelCount === 0 && $KernelID === 0,
+   Quiet[LaunchKernels[If[IntegerQ[$KernelLaunch], Max[1, $KernelLaunch], Min[4, $ProcessorCount]]]]];
+
+(* hide the front end and silence printing so the encoded packages load quietly; printing comes back however the loads
+   end (review of 872a50e: a load stopped by a time limit left Print silenced for the rest of the session).  HarmonicSums,
+   Sigma and EvaluateMultiSums are read every time, with their contexts off the context path, and the path is then the
+   one they leave.  A second read of HarmonicSums or Sigma aborts while their contexts are on the path ("the package is
+   already loaded"); off it each loads over itself and leaves the path of a fresh kernel, whatever the caller loaded
+   before.  Reading only the packages that seemed not loaded did not work (review of 872a50e): a Sigma loaded by the user
+   puts HarmonicSums` in $Packages with 19 of its 392 symbols, the method went without HarmonicSums, its names H, S, L,
+   SinfToL, ... became symbols of its own, and EvaluateMultiSums, which found no Sigma on the path, aborted the load.  A
+   CheckAbort used to swallow the aborts of a second read; it swallowed the caller's aborts too, after which the file went
+   on with half-loaded packages *)
 Unprotect[Print, CellPrint, NotebookWrite, NotebookPrint];
 Print[___] := Null; CellPrint[___] := Null;
 NotebookWrite[___] := Null; NotebookPrint[___] := Null;
-CheckAbort[
+WithCleanup[
  Block[{$Notebooks = False, $FrontEnd = Null, $Output = {}, $Messages = {}},
   If[Names["MB`*"]==={},             Quiet[Get["MB.m"]]; Quiet[Get["MBresolve.m"]]];
   If[Names["BarnesRoutines`*"]==={}, Quiet[Get["barnesroutines.m"]]];
   If[Names["MBConicHulls`*"]==={},   Quiet[Get["MBConicHulls`"]]];
-  Quiet[Get["HarmonicSums`"]];
-  Quiet[Get["Sigma`"]];
-  Quiet[Get["EvaluateMultiSums`"]]], Null];
-(* a dependency re-Protects Print, so unprotect before clearing or Print stays dead *)
-Unprotect[Print, CellPrint, NotebookWrite, NotebookPrint];
-Clear[Print, CellPrint, NotebookWrite, NotebookPrint];
-Protect[Print, CellPrint, NotebookWrite, NotebookPrint];
+  $ContextPath = Block[{$ContextPath = Select[$ContextPath,
+       ! StringStartsQ[#, "HarmonicSums`" | "Sigma`" | "EvaluateMultiSums`" | "RISC`"] &]},
+    Quiet[Get["HarmonicSums`"]];
+    Quiet[Get["Sigma`"]];
+    Quiet[Get["EvaluateMultiSums`"]];
+    $ContextPath]],
+ (* a dependency re-Protects Print, so unprotect before clearing or Print stays dead *)
+ Unprotect[Print, CellPrint, NotebookWrite, NotebookPrint];
+ Clear[Print, CellPrint, NotebookWrite, NotebookPrint];
+ Protect[Print, CellPrint, NotebookWrite, NotebookPrint]];
 
 MBSymbolicSumOuterPath = $ContextPath;
 
 BeginPackage["MBAnalytica`SymbolicSum`"];
 $ContextPath = DeleteDuplicates[Join[$ContextPath,
    DeleteCases[Global`MBSymbolicSumOuterPath, "Global`"]]];
-ParallelEvaluate[Off[SetDelayed::write]];
+If[# =!= {}, Quiet[ParallelEvaluate[Off[SetDelayed::write], #]]] &[MBAnalytica`SymbolicSum`Private`OwnKernels[]];
 SetOptions[ResolveMB,RunInParallel->False];
 SetOptions[EvaluateSeries,RunInParallel->False];
 LastUpdate="\!\(\*SuperscriptBox[\(21\), \(st\)]\) September, 2026";
@@ -433,6 +456,7 @@ OnPathQ[Expr_] := Module[{Pr, Hs},
 
 DirtyQ[Val_] := Module[{Res},
   Res = SumsToMPL[Val];
+  If[! FreeQ[Res, SignUnproved], Return[True]];
   If[LeakQ[Res], Return[True]];
   If[OnPathQ[Res], Return[True]];
   If[! FreeQ[Res, Indeterminate | ComplexInfinity | DirectedInfinity], Return[True]];
@@ -670,7 +694,8 @@ ClearSolveCaches[] := Module[{Kept},
   Kept = Select[DownValues[MBSolveOneIn], ! FreeQ[First[#], Pattern] &];
   DownValues[MBSolveOneIn] = Kept;
   If[$KernelID === 0 && $KernelCount > 0 && TrueQ[MBSymbolicSumParallelOk],
-    Quiet[ParallelEvaluate[MBAnalytica`SymbolicSum`Private`ClearSolveCaches[]]]];
+    With[{Own = OwnKernels[]},
+      If[Own =!= {}, Quiet[ParallelEvaluate[MBAnalytica`SymbolicSum`Private`ClearSolveCaches[], Own]]]]];
   Return[Null]];
 
 
@@ -722,11 +747,52 @@ AdjacentMerges[K_] := Module[{Cuts, Res},
 
 LetterProbe[] := Join[ProbeRule[], {MBCHVarY -> 1/2}];
 
-LetterFactor[A_] := Module[{V},
+(* the factor -Sign[a] of a letter a between the conventions of G and H, at the probe point: for values at that point
+   only (GVNumeric) *)
+ProbeLetterFactor[A_] := Module[{V},
   V = N[A /. LetterProbe[]];
   Return[-Sign[V]]];
 
-LiWordToH[Ms_, Ys_] := Module[{Word, Prod, Fac, Nz},
+(* the sign of a letter on the whole domain, with 0 < y < 1 and the phase in (0, 2): 1 or -1 when it is proved, $Failed
+   otherwise.  The sign at the probe point was used for the closed forms as well, so that a letter that changes sign on
+   the domain gave a closed form with the wrong sign on the other side: with x and y in (0, 1) and the probe x = 3/4,
+   y = 1/4, LiWordToH[{2}, {x - y}] and SumInfToH[{1, 1}, {x - y, 1/2}] were right for x > y and wrong for x < y (review of
+   872a50e).  With ParameterAssumptions for one side (0 < y < x < 1) the sign is proved there *)
+LetterSignCache = <||>;
+LetterSign[A_] := Module[{Key1, Res},
+  Key1 = {A, MBCHScale, MBCHDomain, MBCHPhaseUsed};
+  If[KeyExistsQ[LetterSignCache, Key1], Return[LetterSignCache[Key1]]];
+  Res = DecideLetterSign[A];
+  LetterSignCache[Key1] = Res;
+  Return[Res]];
+
+DecideLetterSign[A_] := Module[{Vars, Assum},
+  If[! FreeQ[A, Complex | DirectedInfinity | Indeterminate], Return[$Failed]];
+  If[NumericQ[A], Return[Which[TrueQ[A > 0], 1, TrueQ[A < 0], -1, True, $Failed]]];
+  Vars = Append[MBCHScale, MBCHVarY];
+  Assum = ScaleDomain[] && 0 < MBCHVarY < 1;
+  If[TrueQ[MBCHPhaseUsed],
+   Vars = Append[Vars, MBCHPhase];
+   Assum = Assum && 0 < MBCHPhase < 2];
+  If[ProvedForAll[A > 0, Vars, Assum], Return[1]];
+  If[ProvedForAll[A < 0, Vars, Assum], Return[-1]];
+  Return[$Failed]];
+
+(* Refine, then Resolve within ten seconds; a condition with any other symbol is not proved *)
+ProvedForAll[Cond_, Vars_List, Assum_] := Module[{Refined, Resolved},
+  Refined = Quiet[Refine[Cond, Assum]];
+  If[Refined === True, Return[True]];
+  Resolved = Quiet[TimeConstrained[Resolve[ForAll[Vars, Assum, Cond], Reals], 10, $Failed]];
+  Return[Resolved === True]];
+
+(* -Sign[a] proved on the domain, or $Failed *)
+ProvedLetterFactor[A_] := Module[{Sign1},
+  Sign1 = LetterSign[A];
+  If[Sign1 === $Failed, Return[$Failed]];
+  Return[-Sign1]];
+
+(* Li_{m1,...,mk}(y1, ..., yk) as H at 1, or $Failed when the sign of a letter is not proved *)
+LiWordToH[Ms_, Ys_] := Module[{Word, Prod, Facs, Nz},
   Word = {};
   Prod = 1;
   Do[
@@ -734,8 +800,9 @@ LiWordToH[Ms_, Ys_] := Module[{Word, Prod, Fac, Nz},
    Word = Join[Word, ConstantArray[0, Ms[[J]] - 1], {Together[1/Prod]}],
    {J, Length[Ms]}];
   Nz = DeleteCases[Word, 0];
-  Fac = Times @@ Map[LetterFactor, Nz];
-  Return[(-1)^Length[Ms]*Fac*(H @@ Append[Word, 1])]];
+  Facs = Map[ProvedLetterFactor, Nz];
+  If[MemberQ[Facs, $Failed], Return[$Failed]];
+  Return[(-1)^Length[Ms]*(Times @@ Facs)*(H @@ Append[Word, 1])]];
 
 SumInfConvergesQ[Idx_List, Xs_List] := Module[{Ys, Prods, Ok},
   Ys = N[Xs /. LetterProbe[]];
@@ -751,6 +818,9 @@ SumInfToH[Idx_List, Xs_List] := Module[{Splits, Terms},
   Terms = Map[
     Function[Bl, LiWordToH[Map[Total[Idx[[#]]] &, Bl], Map[(Times @@ Xs[[#]]) &, Bl]]],
     Splits];
+  (* a sum with a letter of unproved sign is kept as the inert SignUnproved, which DirtyQ refuses: the plain S-sum would
+     go on to SinfToL, which mistranslates symbolic sums of depth 2 and more *)
+  If[MemberQ[Terms, $Failed], Return[SignUnproved[Idx, Xs]]];
   Return[Total[Terms]]];
 
 SumInfRules = {S[Idx__Integer, Xs_List /; ! VectorQ[Xs, NumericQ], Global`LinInf] :>
@@ -871,9 +941,10 @@ GroupKey[Entry_] := If[Entry[[2]] === Null, "Const", Entry[[2 ;; 5]]];
 (*Barnes Lemmas*)
 
 
-(* each Barnes step acts on one integral at a time, so it maps onto the subkernels *)
+(* each Barnes step acts on one integral at a time, so it maps onto the subkernels; with subkernels of the caller
+   running it maps in this kernel (CallerKernels, at the top), as the solver does *)
 BarnesMap[F_, Ints_] := Module[{Res},
-  If[Length[Ints] < 4,
+  If[Length[Ints] < 4 || CallerKernels[] =!= {},
      Res = Map[F, Ints],
      Res = Block[{Parallel`Settings`$RecoveryMode = "Abandon"},
         ParallelMap[F, Ints, Method -> "FinestGrained"]]];
@@ -2198,13 +2269,21 @@ GLimit[Expr_] := Module[{G1, Gs, Ord, Sub, Ser, Rules, Bad, Fin, Probe},
   Return[Fin]];
 
 
-(* G(w; 1) with numeric or kinematic letters in the H convention: G = Prod (-Sign a) H *)
-GVToH[Word_] := Module[{Nz, Fac},
+(* G(w; 1) with numeric or kinematic letters in the H convention: G = Prod (-Sign a) H, with every sign proved on the
+   domain (the inert SignUnproved otherwise, which DirtyQ refuses) *)
+GVToH[Word_] := Module[{Nz, Facs},
   Nz = DeleteCases[Word, 0];
-  Fac = Times @@ Map[LetterFactor, Nz];
+  Facs = Map[ProvedLetterFactor, Nz];
+  If[MemberQ[Facs, $Failed], Return[SignUnproved[Word]]];
+  Return[(Times @@ Facs)*(H @@ Append[Word, 1])]];
+
+(* the same at the probe point, for the value there *)
+GVToHAtProbe[Word_] := Module[{Nz, Fac},
+  Nz = DeleteCases[Word, 0];
+  Fac = Times @@ Map[ProbeLetterFactor, Nz];
   Return[Fac*(H @@ Append[Word, 1])]];
 
-GVNumeric[Expr_] := (Expr /. GV[W_] :> GVToH[W]) /. ProbeRule[];
+GVNumeric[Expr_] := (Expr /. GV[W_] :> GVToHAtProbe[W]) /. ProbeRule[];
 
 
 
@@ -2348,6 +2427,8 @@ LoadWorkers[] := Module[{Got, Probe, Want, Seen},
   If[$KernelID =!= 0, Return[False]];
   If[! TrueQ[MBCHParallel], Return[False]];
   If[$KernelCount < 2, Return[False]];
+  (* the subkernels of the caller get nothing (CallerKernels, at the top) *)
+  If[CallerKernels[] =!= {}, Return[False]];
   Got = With[{F = MBSymbolicSumFile, D = Directory[], P = $Path},
     Quiet[ParallelEvaluate[
       If[Length[DownValues[MBSolveOne]] === 0,
@@ -2509,6 +2590,8 @@ RecycleMap[Sent_] := Module[{N1, Queue, Running, Out, Submit, Skips, Tries, Mark
 WorkersReady[] := Module[{Got},
   If[! TrueQ[MBCHParallel] || ! TrueQ[MBSymbolicSumParallelOk], Return[False]];
   If[$KernelCount < 2, Return[False]];
+  (* with subkernels of the caller running, the structures are solved in this kernel (CallerKernels, at the top) *)
+  If[CallerKernels[] =!= {}, Return[False]];
   Got = Quiet[ParallelEvaluate[Length[DownValues[MBSolveOne]] > 0]];
   If[ListQ[Got] && AllTrue[Got, TrueQ], Return[True]];
   MBSymbolicSumParallelOk = False;
@@ -3401,6 +3484,11 @@ MBCH2MPL[MBInt_, MBVar_, {Eps_, Ord_}, OptionsPattern[]] := Module[
   {Expanded, IntVars, SafeVars, Low, Res, Coeffs, K, Tmp, Structs, Groups, Bases, Signs, Dom, Points},
   MBCHVerbose = TrueQ[OptionValue[Verbose]];
   SetComplex[TrueQ[OptionValue[Complex]]];
+  (* MBConicHulls rearranges the series of a chart (EvaluateSeries, RearrangeSeries -> True) with TrivializeSeries, whose
+     own default RunInParallel -> True maps over every running subkernel after distributing its definitions: in this
+     kernel only while no subkernel of the caller runs *)
+  If[Options[MBConicHulls`Private`TrivializeSeries] =!= {},
+    SetOptions[MBConicHulls`Private`TrivializeSeries, RunInParallel -> (CallerKernels[] === {})]];
   MBSymbolicSumLog = {};
   Say["Starting ..."];
   If[$FrontEnd =!= Null, Tmp = PrintTemporary[Dynamic[MBSymbolicSumStatus]]];
