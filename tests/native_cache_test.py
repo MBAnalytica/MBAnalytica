@@ -126,7 +126,7 @@ def main():
         final = native.read_record(target)
         check('concurrent writers leave a complete record', isinstance(final, dict) and len(final.get('pad', '')) == 10000)
 
-        # the review of e4f55bd: a sibling registered after its job was won is stopped at once, and a batch ends when
+        # a sibling registered after its job was won is stopped at once, and a batch ends when
         # every job is won, without waiting for a slow sibling to reach its time limit
         procs = set()
         t0 = time.monotonic()
@@ -150,7 +150,7 @@ def main():
         out = json.loads((race/'responses.json').read_text())
         check('a won job stops its slow sibling (%.1f s)' % elapsed, elapsed < 30 and out.get('complete') is True)
 
-    # the review of f57501b: the high-fold contour check computes the parameter-free subtrees once per batch, and its
+    # the high-fold contour check computes the parameter-free subtrees once per batch, and its
     # log-domain arrays are identical to those of the full evaluation at every parameter point
     contour = load(HERE.parent / 'src' / 'SymbolicInt' / 'parameter_support' / 'contour_check.py', 'contour_check')
     import numpy as np
