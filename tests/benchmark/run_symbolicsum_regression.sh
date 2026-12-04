@@ -28,7 +28,7 @@ for item in $LIST; do echo "$item"; done | xargs -r -P "$JOBS" -n 1 bash -c '
     "'"$WS"'" -file "'"$HERE"'/symbolicsum_target.wls" > "'"$OUT"'/$name.log" 2>&1
   grep -h "RESUM_RESULT" "'"$OUT"'/$name.log" || echo "RESUM_RESULT $name  order $ord  NO RESULT (see $name.log)"' _
 # the exit status: 0 only when every selected integral has a result line that passes (an empty selection, a missing
-# line or a failed comparison is a failure; audit of 2026-11-09)
+# line or a failed comparison is a failure)
 FAILED=0
 COUNT=0
 for item in $LIST; do

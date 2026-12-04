@@ -107,7 +107,7 @@ If[! BooleanQ[OmittedQ], OmittedQ = False];
 GForm = Total[Values1];
 (* LO = auto: the lowest order of the row is that of its reference (the exact benchmark, the record files, the records'
    coefficients), never the first order of the value itself: a value that had lost its leading pole started the checks
-   at its own first order and passed (review of e4f55bd).  An order of the value below the reference is checked too.
+   at its own first order and passed.  An order of the value below the reference is checked too.
    A row without a reference order fails *)
 ReferenceLowest[] := Module[{Idx, Ks, Recs},
   Which[
@@ -206,7 +206,7 @@ If[Kind === "inc",
      C1 = Coefficient[Expand[GForm], Eps, K];
      B1 = SeriesCoefficient[Val, {Eps, 0, K}];
      (* the complete value, not its real part: an imaginary part of the result is a difference too, and 7 + I passed
-        against 7 (review of 5045340) *)
+        against 7 *)
      Exact1 = ExactZeroQ[(C1 /. HPL`HPLs8a -> Zeta[8] + Zeta[5, 3]) - B1];
      Rel = If[Exact1, 0, Module[{X = NumberOf[C1, 40], Y = NumberOf[B1, 40]},
        If[NumericQ[X] && NumericQ[Y], N[Abs[X - Y]/(1 + Abs[Y]), 3], Infinity]]];

@@ -80,7 +80,7 @@ If[DiffQ,
   ZetaSym[V_] := V /. Q_Symbol /; StringMatchQ[SymbolName[Q], "z" ~~ DigitCharacter ..] :> Zeta[ToExpression[StringDrop[SymbolName[Q], 1]]];
   Idx = StringReplace[StringDrop[Name, -1], {"MB" -> ""}];
   (* the lowest order of the row is that of the record files, never the first order of the value itself: a value that
-     had lost its leading pole was checked from its own first order and passed (review of e4f55bd) *)
+     had lost its leading pole was checked from its own first order and passed *)
   LoRef = Select[Map[ToExpression[StringReplace[StringDrop[FileBaseName[#], StringLength["MB" <> Idx <> "_diff_"]], "m" -> "-"]] &,
     If[StringQ[RefDir], FileNames["MB" <> Idx <> "_diff_*.m", RefDir], {}]], IntegerQ];
   If[LoRef === {}, Print["RESUM_DIFF ", Name, " no record files"]; Pass = False, Lo = Min[Min[LoRef], Lo]];
@@ -90,7 +90,7 @@ If[DiffQ,
      If[! FileExistsQ[File1], Print["RESUM_DIFF ", Name, " eps^", K, " no reference"]; Pass = False; Continue[]];
      (* the records write H without its context *)
      Ref = Block[{$ContextPath = Prepend[$ContextPath, "HarmonicSums`"]}, Get[File1]];
-     (* the complete value, not its real part: an imaginary part is a difference too (review of 5045340) *)
+     (* the complete value, not its real part: an imaginary part is a difference too *)
      Rel = Table[Module[{A = GValue[GC, P], B = HValue[ZetaSym[Ref], P]},
        If[NumericQ[A] && NumericQ[B], N[Abs[A - B]/Max[1, Abs[B]], 3], Infinity]], {P, {31/100, 7/100}}];
      If[! (Max[Rel] < 10^-12), Pass = False];

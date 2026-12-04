@@ -191,6 +191,6 @@ Module[{here = Module[{f = If[StringQ[$InputFileName] && $InputFileName =!= "", 
     "REGRESSION_RESULT=", If[allPass, "ALL_GREEN", "NOT_GREEN"], "\n"];
   Export[FileNameJoin[{here, "regression_report.txt"}], report, "Text"];
   Print[report];
-  (* the exit status of the run: 0 only for a complete passing run (audit of 2026-11-09: NOT_GREEN exited with 0) *)
+  (* the exit status of the run: 0 only for a complete passing run (NOT_GREEN exited with 0) *)
   Exit[If[allPass, 0, 3]];
 ];
