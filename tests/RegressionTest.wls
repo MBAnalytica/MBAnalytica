@@ -1,6 +1,6 @@
 #!/usr/bin/env wolframscript
 (* ::Package:: *)
-(* MBAnalytica regression tests for the defects found in the audit of 2026-11-09 (make regression).  Every test asserts
+(* MBAnalytica regression tests (make regression).  Every test asserts
    an exact mathematical result or a controlled refusal; numbers only ever enter as an additional check.  The package of
    this folder is loaded, with an empty cache folder of its own.  One line PASS or FAIL per test, and the exit code is
    0 only when every test ran and passed. *)
@@ -104,7 +104,7 @@ If[StringQ[MBAnalytica`Portable`Private`FindCommand["perl"]],
     Child = Quiet[ToExpression[StringTrim[Import[PidFile, "Text"]]]];
     Res["ExitCode"] === 124 && IntegerQ[Child] && RunProcess[{"kill", "-0", ToString[Child]}, "ExitCode"] =!= 0]]];
 
-(* the review of a6af3be (2026-11-10) *)
+(* tests added 2026-11-10 *)
 (* R1. the private names of the symbol protection are fresh: a user symbol of the same name, or one with a value, is
    neither merged with a protected parameter nor read *)
 Check1["private name taken by a user symbol",
@@ -114,7 +114,7 @@ Check1["private name with a value", Block[{Global`mbaUserSymbol0001 = 7},
   MBEvaluate[Global`z2 BarnesKernel, {ep, 0}, Method -> "SymbolicSum", Complex -> True] === Global`z2/2]];
 Check1["two protected parameters", Simplify[MBEvaluate[(Global`z2 + 2 Global`ln2) BarnesKernel, {ep, 0}, Method -> "SymbolicSum",
   Complex -> True] - (Global`z2 + 2 Global`ln2)/2] === 0];
-(* the review of e4f55bd: the private names are kept and used again, so that the memo of the leading pole does not grow
+(* the private names are kept and used again, so that the memo of the leading pole does not grow
    under removed names *)
 Check1["private names used again, no memo growth", Module[{Names1, Memo1},
   MBEvaluate[Global`z2 BarnesKernel, {ep, 0}, Method -> "SymbolicSum", Complex -> True];
@@ -155,7 +155,7 @@ Check1["one-fold series through e^3", Block[{MBAnalytica`OneFoldHyp`OneFoldHypDo
   MBAnalytica`OneFoldHyp`OneFoldHypExpand[Gamma[-z] Gamma[1 + z] Gamma[e + z]/Gamma[1 + e + z] x^z, e, {-1, 3}]] ===
   <|-1 -> 1, 0 -> -PolyLogTools`G[1, -x], 1 -> PolyLogTools`G[0, 1, -x], 2 -> -PolyLogTools`G[0, 0, 1, -x], 3 -> PolyLogTools`G[0, 0, 0, 1, -x]|>];
 
-(* perf C of the review: the scan of the System symbols is kept under a hash of their rules, and a rule of the summation
+(* the scan of the System symbols is kept under a hash of their rules, and a rule of the summation
    packages added or removed afterwards is seen *)
 Check1["rule scan kept and renewed", Module[{First1, Second1, Added, Removed, T1, T2},
   {T1, First1} = AbsoluteTiming[MBAnalytica`Private`SymbolicSumRules[]];
@@ -193,7 +193,6 @@ If[StringQ[MBAnalytica`Portable`Private`FindCommand["perl"]],
     R === "aborted" && IntegerQ[Sh] && IntegerQ[Child] && RunProcess[{"kill", "-0", ToString[Sh]}, "ExitCode"] =!= 0 &&
       RunProcess[{"kill", "-0", ToString[Child]}, "ExitCode"] =!= 0]]];
 
-(* the review of e4f55bd (2026-11-10) *)
 (* R3.1 a negative base is the principal power.  On a domain where it is negative (ParameterAssumptions -> 0 < x < 1) it is
    solved with a positive phase and continued to Exp[I Pi]; positive bases as before; a base of no fixed sign there, or
    a complex one, is refused *)
@@ -268,7 +267,7 @@ If[MethodQ["SymbolicSum"],
 (* G1. the general kinematics: with nothing assumed, the closed form is derived where every base lies in (0, 1) and holds
    where every base is positive.  It holds for every value, with the principal powers, when it is a rational function
    of the logarithms and powers of the bases, as the values of SymbolicSum below, and otherwise it carries the condition
-   that every base is positive (review of 07d9877).  ParameterAssumptions restricts the variables, and Complex -> False
+   that every base is positive.  ParameterAssumptions restricts the variables, and Complex -> False
    takes the real part where the result holds *)
 GeneralExact[X_] := I (1 - X + X Log[X])/(1 - X)^2;
 GeneralAgreeQ[R_, Base_, Pts_] := FreeQ[R, ConditionalExpression] && AllTrue[Pts, Function[Pt,
@@ -295,12 +294,12 @@ Do[If[MethodQ[M],
     Check1["the base 2 x with " <> M <> ": exact where it holds", ClaimedAgreeQ[MBEvaluate[I BarnesKernel (2 x)^z,
       {ep, 0}, Method -> M, BarnesReduce -> False, Complex -> True], 2 x, {1/4, 3/4, 2}, {-1}]]],
   {M, {"ExpandInt", "Subtraction"}}];
-(* G3. independent powers keep their phases (review of 07d9877): Gamma[-s]^3 Gamma[1 + s]^3 times x^s y^s, (x y)^s,
+(* G3. independent powers keep their phases: Gamma[-s]^3 Gamma[1 + s]^3 times x^s y^s, (x y)^s,
    x^(2 s), (x^2)^s and x^-s against the contour integral with the principal powers on Re s = -1/2, at 40 digits.  Every
    value that a result claims is exact.  SymbolicSum writes these values in the logarithms of the bases, which hold for
-   every value; at 07d9877 its Log[1/(x y)] gave Pi^2/4 at x = y = -1, where the integral is -3 Pi^2/4.  The G functions
+   every value; earlier its Log[1/(x y)] gave Pi^2/4 at x = y = -1, where the integral is -3 Pi^2/4.  The G functions
    of ExpandInt and Subtraction carry the condition that every base is positive, and are Undefined at negative bases;
-   at 07d9877 ExpandInt gave 5 Pi^2/4 for x^(2 s) at x = -1 *)
+   earlier ExpandInt gave 5 Pi^2/4 for x^(2 s) at x = -1 *)
 BranchKernel = Gamma[-s]^3 Gamma[1 + s]^3;
 BranchContour[Pow_, Pt_] := BranchContour[Pow, Pt] = NIntegrate[Evaluate[(BranchKernel Pow) /. s -> -1/2 + I t /. Pt],
   {t, -Infinity, Infinity}, WorkingPrecision -> 40, PrecisionGoal -> 20, MaxRecursion -> 40]/(2 Pi);
@@ -353,7 +352,7 @@ If[MethodQ["SymbolicSum"],
   Check1["bases that are never positive together", Check[MBEvaluate[Gamma[-z] Gamma[1 + z] x^z (-x)^ep, {ep, 0},
     Method -> "SymbolicSum"]; False, True, MBEvaluate::bases]]];
 (* R4.2 the private names are free of the regulator and of the assumptions: an assumption on a symbol of the name that
-   z2 gets restricted z2, and a regulator of that name became z2 (review of 07d9877) *)
+   z2 gets restricted z2, and a regulator of that name became z2 *)
 If[MethodQ["SymbolicSum"],
   Check1["private name of a parameter in the assumptions", Module[{Alias, R1, R2},
     Alias = Last[First[MBAnalytica`Private`UserSymbolRules[Global`z2 BarnesKernel, Automatic, ep]]];
@@ -396,8 +395,8 @@ If[MethodQ["SymbolicSum"],
       MBAnalytica`SymbolicSum`Private`PhaseContinue[Log[1 + I/2 Global`MBSymbolicSumPhase]] === Log[1 - I/2] &&
       MBAnalytica`SymbolicSum`Private`PhaseContinue[PolyLog[2, I/2 Global`MBSymbolicSumPhase]] === PolyLog[2, -I/2]]]];
 (* R5.1 a prefactor keeps the branch the user wrote: inside the methods Log[-x] became Log[x] + I Pi, exact on the
-   derivation domain 0 < x < 1, and was continued to every x, I Pi at x = -1 where the integrand vanishes (review of
-   5045340).  The references are independent: the Barnes integral of BarnesKernel is 1/2, and that of BarnesKernel x^z
+   derivation domain 0 < x < 1, and was continued to every x, I Pi at x = -1 where the integrand vanishes.
+   The references are independent: the Barnes integral of BarnesKernel is 1/2, and that of BarnesKernel x^z
    is (1 - x + x Log[x])/(1 - x)^2 *)
 If[MethodQ["SymbolicSum"],
   Check1["prefactor Log[-x] keeps its branch", With[{R = MBEvaluate[Log[-x] x^ep BarnesKernel, {ep, 0}, Method -> "SymbolicSum",
@@ -419,7 +418,7 @@ If[MethodQ["SymbolicSum"],
     Head[R] === ConditionalExpression && (R /. x -> -1/2) === Undefined &&
       Abs[N[(R - Log[-x] (1 - x + x Log[x])/(1 - x)^2) /. x -> 1/2, 30]] < 10^-25]];
   (* R5.4 a skipped verification is no contour value: cached as $Failed while MBCHVerifyDiff = False, it was returned after
-     MBCHVerifyDiff = True in the same kernel (review of 5045340).  The contour value of Gamma[-s] Gamma[1 + s] x^s at
+     MBCHVerifyDiff = True in the same kernel.  The contour value of Gamma[-s] Gamma[1 + s] x^s at
      x = 1/2 is 2/3 *)
   Check1["verification enabled after a skip in one kernel", Block[{$ContextPath = MBAnalytica`Private`SymbolicSumContextPath,
       MBAnalytica`SymbolicSum`Private`MBCHScale = {Global`x}, MBAnalytica`SymbolicSum`Private`MBCHDomain = 0 < Global`x < 1,
@@ -433,7 +432,7 @@ If[MethodQ["SymbolicSum"],
       On1 = MBAnalytica`SymbolicSum`Private`MBVerify[{Global`s -> -1/2}, {Global`x}, {-Global`s, 1 + Global`s}, {}];
       Off1 === $Failed && NumericQ[On1] && Abs[On1 - 2/3] < 10^-15]]]];
 (* R6.4 the prefactor is classified by its structure: Together built the common denominator of 100 logarithms over x + k
-   first and took more than 15 s (review of c51fb0a).  A sum or product of rational terms and an integer power of one
+   first and took more than 15 s.  A sum or product of rational terms and an integer power of one
    stay rational, anything else is taken out as written *)
 Check1["prefactor of 100 logarithms classified at once", With[{P100 = Sum[Log[1 + K1 x]/(x + K1), {K1, 1, 100}]},
   With[{T = AbsoluteTiming[MBAnalytica`Private`RationalFunctionQ[P100, {x}]]}, T[[1]] < 1 && T[[2]] === False]]];
@@ -444,8 +443,8 @@ If[MethodQ["SymbolicSum"],
   Check1["prefactor of 100 logarithms", With[{P100 = Sum[Log[1 + K1 x]/(x + K1), {K1, 1, 100}]},
     Expand[MBEvaluate[P100 BarnesKernel, {ep, 0}, Method -> "SymbolicSum", Complex -> True] - P100/2] === 0]]];
 (* R6.6 the coefficients after the pushes in one pass, in a topological order of the oriented tree: the same sums as the
-   NV rounds of propagation of c51fb0a (copied below), for every orientation and push map of a star and a branched tree,
-   and the same first push of a chain of 14 vertices (review of c51fb0a) *)
+   NV rounds of propagation of the earlier code (copied below), for every orientation and push map of a star and a
+   branched tree, and the same first push of a chain of 14 vertices *)
 OldCosmoPushed[Edges_List, Push_List, C0_List] := Module[{Cs, Prev, Earlier},
   Cs = C0;
   Prev = C0;
@@ -508,7 +507,7 @@ Check1["benchmark checker refuses a truncated value", Module[{Dir = CreateDirect
     StringContainsQ[Out["StandardOutput"], RegularExpression["MBEVAL_RESULT.*pass \"?True"]]];
   Lo1 < 0 && Run1[Full, "full"] && ! Run1[Trunc, "truncated"]]];
 
-(* the review of f57501b *)
+(* tests added 2026-11-20 *)
 (* R7.11 the binomial integral Gamma[-z] Gamma[a + z] X^z with a positive half-integer a is Gamma(a) (1 + X)^(-a): the
    one-fold class refused the half-integer offset, and the general summation took more than 90 s for (1 + x)^(-1/2 - ep) *)
 If[MethodQ["SymbolicSum"],
@@ -551,7 +550,7 @@ If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
     Global`fcuCornerLetters[x^2 (x y + x z + x w + y z w)^(-3 + ep), {x, y, z, w}, ep] =!= {}];
   Check1["corner letters: the origin of five variables",
     Global`fcuCornerLetters[(x + y + z + w + v)^(-5 + ep), {x, y, z, w, v}, ep] =!= {}];
-  (* R6. corners of several letters, and of a letter that vanishes to a higher order (review of a6af3be) *)
+  (* R6. corners of several letters, and of a letter that vanishes to a higher order *)
   Check1["corner letters: three letters at the origin", Sort[Global`fcuCornerLetters[(x + y)^(-1 + ep) (x + z)^(-1 + ep) (y + z)^(-1 + ep),
     {x, y, z}, ep]] === Sort[{x + y, x + z, y + z}]];
   Check1["corner letters: a double zero", Global`fcuCornerLetters[(x^2 + y^2)^(-1 + ep), {x, y}, ep] === {x^2 + y^2}];
@@ -569,7 +568,7 @@ If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
     Check1["three-fold integral with that corner", With[{T = Gamma[-s] Gamma[1 - ep + s] Gamma[-t] Gamma[1 - ep + t] Gamma[-u] Gamma[1 - ep + u]/Gamma[1 - ep]^3*
         Gamma[-1 + 2 ep - s - t]/Gamma[2 ep - s - t] Gamma[ep + s - u]/Gamma[1 + ep + s - u] Gamma[1 + t + u]/Gamma[2 + t + u]},
       Simplify[MBEvaluate[T, {ep, -1}, Method -> "Subtraction", Complex -> True] - Pi^2/(12 ep)] === 0]]];
-  (* the review of e4f55bd: a corner through a pole face along a weighted direction, x ~ y^2 *)
+  (* a corner through a pole face along a weighted direction, x ~ y^2 *)
   Check1["corner letters: a weighted direction through a pole face", Global`fcuCornerLetters[x^(-1 + ep) y^3 (x + y^2)^(-2 + ep), {x, y}, ep] ===
     {x + y^2}];
   Check1["corner letters: a convergent weighted direction through a pole face",
@@ -593,7 +592,7 @@ If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
       Fold1[-PolyLogTools`G[1, x]/x] === <|"Status" -> "ok", "Value" -> Pi^2/6|> &&
       Fold1[PolyLogTools`G[0, x]/(x (1 + x)) - PolyLogTools`G[0, x]/x] === <|"Status" -> "ok", "Value" -> Pi^2/12|>]];
   (* R4.5B an exact endpoint coefficient is zero only exactly: the coefficient 1/10^13 passed the bound 10^-12 and the
-     divergent integral of (G[0,x] - G[1,x])/(10^13 x) got the value Pi^2/(6 10^13) (review of 07d9877) *)
+     divergent integral of (G[0,x] - G[1,x])/(10^13 x) got the value Pi^2/(6 10^13) *)
   Check1["last folds: a small exact divergence refused", Module[{Gnum, Fold1},
     Gnum[E1_] := N[E1 /. {HoldPattern[PolyLogTools`G[0, A_]] :> Log[A], HoldPattern[PolyLogTools`G[1, A_]] :> Log[1 - A],
       HoldPattern[PolyLogTools`G[0, 0, A_]] :> Log[A]^2/2, HoldPattern[PolyLogTools`G[0, 1, A_]] :> -PolyLog[2, A]}, 40];
@@ -602,7 +601,7 @@ If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
     Fold1[(PolyLogTools`G[0, x] - PolyLogTools`G[1, x])/(10^13 x)]["Status"] === "ZERO_NONCANCEL" &&
       Fold1[-PolyLogTools`G[1, x]/(10^13 x)] === <|"Status" -> "ok", "Value" -> Pi^2/(6 10^13)|>]];
   (* R4.5A a corner through pole faces where a face variable stays away from its end: the maximal faced corner alone
-     missed it, and the cube gave 0 instead of 1/(5 eps^3) (review of 07d9877) *)
+     missed it, and the cube gave 0 instead of 1/(5 eps^3) *)
   Check1["corner letters: a face variable away from its end", Sort[Global`fcuCornerLetters[x^(-1 + ep) z^(-1 + ep) y^4*
       (x + y^2)^(-2 + ep) (x z + y)^(-1 + ep), {x, y, z}, ep]] === Sort[{x + y^2, y + x z}]];
   Check1["cube with that corner refused", FailureQ[MBAnalytica`Private`WithoutSymbolicSumRules[MBParameterSubtraction`PSPrepareCube[
@@ -620,8 +619,8 @@ If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
         N[(Log[3/2] - Log[299/200])/(1/200), 30]] < 10^-15]]];
   (* R5.2 a square factor comes out of a root only with a fixed sign on 0 < x < 1, 0 < u < 1: (1 - 2 x)^2 was read at
      x = 1/2 and came out as 0, and the finite integral of (2 y + 4)/((y + 2)^2 - u (1 - 2 x)^2) over the unit square got
-     2 Log[3/2] instead of Log[(9 - u)/(4 - u)] + 6/Sqrt[u] ArcTanh[Sqrt[u]/3] - 4/Sqrt[u] ArcTanh[Sqrt[u]/2] (review of
-     5045340).  It is now refused or exact *)
+     2 Log[3/2] instead of Log[(9 - u)/(4 - u)] + 6/Sqrt[u] ArcTanh[Sqrt[u]/3] - 4/Sqrt[u] ArcTanh[Sqrt[u]/2].
+     It is now refused or exact *)
   Check1["last folds: square factors with a zero stay in the root", Block[{MBExactLastFold`Private`xv = x},
     With[{A = MBExactLastFold`Private`squareSplit[Global`psParameter1 (1 - 2 x)^2],
         B = MBExactLastFold`Private`squareSplit[Global`psParameter1 (1 - x)^2 x^2 (3 - x)^2]},
@@ -648,7 +647,7 @@ If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
     {M, {"ExpandInt", "Subtraction"}}];
   (* R6.1 points with distinct coordinates for any number of parameters: with nine, only diagonal points were left, u = v,
      where the candidates of (Log[1 + u] - Log[1 + v])/(u - v) have a removable singularity, and ExpandInt refused the
-     integral (review of c51fb0a).  Up to eight parameters the points are those of before *)
+     integral.  Up to eight parameters the points are those of before *)
   Check1["source-gate points with distinct coordinates for 9 to 12 parameters", AllTrue[Range[9, 12], Function[N1,
     With[{Ps = Array[Symbol["Global`pp" <> ToString[#]] &, N1]}, With[{Dom = And @@ Map[0 < # < 1 &, Ps]},
       With[{P = MBParameter`Private`parameterPoints[Ps, Dom]},
@@ -666,7 +665,7 @@ If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
         Thread[Ps -> Range[9]/23]]] < 10^-20]]];
   (* R6.2 the Newton expansion of a Barnes polynomial through its degree: (v+1)...(v+41) gave 41 zeros, and the reduction
      of P Gamma[1 + v]^2 Gamma[1 - v]^2/(41! 10^13), whose value is 42/(43 44 10^13) by Barnes' first lemma, returned no
-     term (review of c51fb0a) *)
+     term *)
   Check1["Newton expansions of degree 40 and 41", AllTrue[{40, 41}, Function[D1, With[{P = Product[Global`vv + 1 + J1, {J1, 0, D1 - 1}]},
       With[{C1 = Global`mbeBPRNewton[P, Global`vv, 1]}, ListQ[C1] && Length[C1] === D1 + 1 &&
         Expand[P - Sum[C1[[K1 + 1]] Product[Global`vv + 1 + J1, {J1, 0, K1 - 1}], {K1, 0, Length[C1] - 1}]] === 0]]]] &&
@@ -675,7 +674,7 @@ If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
       Gamma[1 + Global`vv]^2 Gamma[1 - Global`vv]^2/(41! 10^13), Global`vv, {Global`vv}, {Global`vv -> -1/2}]},
     ListQ[R] && Together[Total[R] - 42/(43 44 10^13)] === 0]];
   (* R6.3 a root is merged with a registered one only through the ratio of the principal roots: with -u registered first,
-     Sqrt[u] became I Sqrt[-u] = -Sqrt[u] (review of c51fb0a) *)
+     Sqrt[u] became I Sqrt[-u] = -Sqrt[u] *)
   Check1["last folds: principal roots in either order", Module[{U = Global`psParameter1, A, B, Back},
     Back[E1_] := (E1 /. MBExactLastFold`Private`backRules[]) /. U -> 1/3;
     MBExactLastFold`mbeLastFoldFibrate[0, x, U/2];
@@ -690,7 +689,7 @@ If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
       Sqrt[-Global`psParameter1] + 2 Sqrt[Global`psParameter1], x, Global`psParameter1/2]]},
     Simplify[((R["Sfib"] /. R["RootBack"]) /. Global`psParameter1 -> 1/3) - (2 + I)/Sqrt[3]] === 0]];
   (* R6.5 the keys of the pieces carry the code of the engine: a value computed before a fix of the solvers was served
-     after it, with the same key for 5045340 and c51fb0a (review of c51fb0a) *)
+     after it, under the same key *)
   Check1["piece keys change with the code of the engine", Module[{Dir = CreateDirectory[], Src, A, B},
     Src = MBAnalytica`SymbolicInt`Private`$mbtSourceDirectory;
     Scan[CopyFile[#, FileNameJoin[{Dir, FileNameTake[#]}]] &, FileNames["mbe*Barnes*.m", Src]];
@@ -703,7 +702,7 @@ If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
         MBAnalytica`SymbolicInt`Private`mbtFingerprintOf[MBAnalytica`SymbolicInt`Private`mbtCodeState[]]]];
   (* R5.3 a divergent endpoint coefficient is zero only exactly, or for a certified job by the numbers: the constant
      G[0, 1 + 1/10^13] = Log[1 + 1/10^13] passed as zero through a scale with its G set to 1, and the divergent integral of
-     G[0, 1 + 1/10^13] (G[0, x] - G[1, x])/x got Pi^2 G[0, 1 + 1/10^13]/6 (review of 5045340) *)
+     G[0, 1 + 1/10^13] (G[0, x] - G[1, x])/x got Pi^2 G[0, 1 + 1/10^13]/6 *)
   Check1["last folds: a small constant is no zero", Module[{Gnum, Fold1, C1 = PolyLogTools`G[0, 1 + 1/10^13]},
     Gnum[E1_] := N[E1 /. {HoldPattern[PolyLogTools`G[0, A_]] :> Log[A], HoldPattern[PolyLogTools`G[1, A_]] :> Log[1 - A],
       HoldPattern[PolyLogTools`G[0, 0, A_]] :> Log[A]^2/2, HoldPattern[PolyLogTools`G[0, 1, A_]] :> -PolyLog[2, A]}, 40];
@@ -726,7 +725,7 @@ If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
       Z[PolyLogTools`G[1, U/2]/10^40, True] === False && Z[PolyLogTools`G[0, 1, 1] + Pi^2/6, False] === True]];
   (* R5.5 a claim is its holder's PID and start time: one with the PID of this kernel and another start time, of an
      earlier process, was waited for until the wait limit, four hours by default, and so was a live claim of this kernel
-     itself, which no other process can finish (review of 5045340) *)
+     itself, which no other process can finish *)
   If[TrueQ[Global`$orsInstalled],
     Check1["residue store: stale and own claims with the PID of this kernel", Module[{Dir = CreateDirectory[], Case1, A, B, C},
       Case1[Key_, Pid_, Started_] := Module[{Claim = FileNameJoin[{Dir, Key <> ".claim"}], Calls = 0, T, R},
@@ -776,7 +775,7 @@ If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
   Check1["source-gate points with distinct parameters first", With[{P = MBParameter`Private`parameterPoints[{Global`u1, Global`u2},
       0 < Global`u1 < 1 && 0 < Global`u2 < 1]},
     Length[P] === 2 && AllTrue[P, DuplicateFreeQ[Values[#]] &]]];
-  (* perf A of the review: the orders of a large block are formed without its permutations *)
+  (* the orders of a large block are formed without its permutations *)
   Check1["integration orders of eleven variables", With[{Vs = Array[Symbol["Global`axis" <> ToString[#]] &, 11]},
     With[{T = AbsoluteTiming[MBParameterSubtractionHF`Private`heurOrders[Times @@ (1/(1 + #) & /@ Vs), Vs, 48]]},
       T[[1]] < 30 && AssociationQ[T[[2]]] && Length[T[[2]]["Orders"]] === 48 && DuplicateFreeQ[T[[2]]["Orders"]]]]];
@@ -792,7 +791,6 @@ If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
   Check1["native integrator: no wrong three-dimensional cube", With[{R = Block[{Global`$ivfChartThreads = 1, Global`$ivfChartPerChart = 1},
       Global`ivfExactCube[1/(1 + x + y^2 + z^2), {x, y, z}, 30, "OrderHint" -> {x, y, z}]]},
     R === $Failed || Abs[N[R, 20] - 48960293731869148046/10^20] < 10^-15]];
-  (* the review of f57501b *)
   (* R7.1A the side of a pole of the one-fold closer is read at eps = 0: the fixed probe eps = -1/100 lay beyond the
      crossing at eps = -199/28000 on the contour Re z = -221/280, and the residue Gamma[3/2] was subtracted *)
   If[MethodQ["Subtraction"],
@@ -949,7 +947,7 @@ If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
         {U2 -> 9/10, U3 -> 4/5, U4 -> 3/5, U5 -> 13/20}];
       NumericQ[Num0[V0]] && NumericQ[Num0[V1]] && Abs[Num0[V0] - Num0[V1]] < 10^-12 && Abs[Num0[V1] - 22.862253212445644] < 10^-9]]]];
 
-(* the review of 6aa6797 (2026-11-25) *)
+(* tests added 2026-11-25 *)
 (* V1. the piece workers never load HarmonicSums: configure_runtime.m puts the RISC folder on their $Path, and the core's
    optional HarmonicSums fast path, switched off in the main kernel only, served wrong values in the workers of an
    installation with the summation packages: Gamma[-z] Gamma[1 + z]/(1 + z) came out as 0 instead of Log[2], and the eps^0
@@ -1019,7 +1017,7 @@ If[MethodQ["Subtraction"],
     R = Quiet[MBAnalytica`SymbolicInt`Private`mbtSubtractionRoute[List1, E1, -1, -1, 1, False, False, False]];
     W === Log[2] && R === {$Failed}]]];
 
-(* the review of 872a50e (2026-12-03) *)
+(* tests added 2026-12-03 *)
 (* W1. the HypExp guard compares every coefficient with a tolerance of its own, on circles inside the nearest other
    singularity of the block.  One tolerance, 10^-12 of the largest coefficient, served all of them: after ep -> ep/10^14
    the wrong coefficient 0.954 of ep^0 of 2F1(1 - 2 ep, -1/2 - 3 ep/2; -2 - 3 ep; -1/3), whose value is 0.915, was
@@ -1147,9 +1145,9 @@ If[MethodQ["SymbolicSum"],
    nothing into them, sends them no work and closes only its own.  The SymbolicSum method loaded HarmonicSums into them,
    and the engine, which closes every subkernel with HarmonicSums before it runs, then closed them: an ExpandInt call
    after a SymbolicSum call left no subkernel of the caller.  Sigma's nullspace solver, which SymbolicSum calls, loaded
-   Sigma and HarmonicSums into a pool that the caller launched after a first SymbolicSum call (review of 872a50e).  The
-   package's own subkernels with HarmonicSums are still closed before the engine runs.  First the reproduction of the
-   review in a fresh kernel, whose subkernel runs before MBAnalytica loads the summation packages; then, in this kernel,
+   Sigma and HarmonicSums into a pool that the caller launched after a first SymbolicSum call.  The
+   package's own subkernels with HarmonicSums are still closed before the engine runs.  First the reproduction in a
+   fresh kernel, whose subkernel runs before MBAnalytica loads the summation packages; then, in this kernel,
    the package's own subkernels through a call, a time limit and an abort, and a pool of the caller through every method
    and a time limit and an abort of each kind of method *)
 If[MethodQ["SymbolicSum"] && MethodQ["ExpandInt"],
@@ -1176,8 +1174,8 @@ If[MethodQ["SymbolicSum"] && MethodQ["ExpandInt"] && MethodQ["Subtraction"],
       Outcome, R, Own, Pool, State, State0, Same, NoOwn},
     (* the Appell function F1(ep; b1 ep, b2 ep; 1 + ep; -u, -v) = 1 + ep^2 (b1 Li2(-u) + b2 Li2(-v)) + O(ep^3), from the
        double series term by term (the terms with both indices positive are of order ep^3).  SymbolicSum and ExpandInt
-       evaluate it through ep^2 in seconds, so that the time limits and aborts of review 8 came after the end of their
-       calls and tested nothing (review of 872a50e).  SymbolicSum takes more than five minutes through ep^3, and ExpandInt
+       evaluate it through ep^2 in seconds, so that the earlier time limits and aborts came after the end of their
+       calls and tested nothing.  SymbolicSum takes more than five minutes through ep^3, and ExpandInt
        about 40 seconds through ep^4 (wrk1), so that a limit of 10 to 20 seconds falls in the middle of the work.  No
        other test evaluates b1 = 2 or 3 or b2 = 2 or 3, and each interrupted call has its own pair: a cached value would
        come back before the limit (SymbolicSum keeps the structures it solved, the same for every pair, but through ep^3
@@ -1286,8 +1284,8 @@ If[MethodQ["SymbolicSum"] && MethodQ["ExpandInt"] && MethodQ["Subtraction"],
         StringContainsQ[Out["StandardOutput"], "W3LOAD {True, True, 1, True, True, 1/2, 0, 1/2, True}"]];
     Check1["a time limit during the first loads of SymbolicSum and the engine", Run1["Time", ""]];
     Check1["an abort during the first loads, from a private context", Run1["Abort", "Begin[\"W3Pkg`Private`\"];\n"]]]];
-(* W3d. the summation packages loaded by the caller before the first SymbolicSum call, in a fresh kernel (review of
-   872a50e: Sigma puts HarmonicSums` in $Packages with 19 of its symbols, the method took HarmonicSums for loaded, its
+(* W3d. the summation packages loaded by the caller before the first SymbolicSum call, in a fresh kernel (Sigma
+   puts HarmonicSums` in $Packages with 19 of its symbols, the method took HarmonicSums for loaded, its
    names S, H, L, SinfToL, ... became symbols of its own, and the load aborted).  The method reads the three packages
    again, over themselves: its names reach them, and the calls are correct *)
 If[MethodQ["SymbolicSum"],
