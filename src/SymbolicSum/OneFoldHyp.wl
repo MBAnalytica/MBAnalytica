@@ -285,7 +285,7 @@ LiTaylor[Word_List, NMax_] := Module[{Blocks = {}, Count1 = 0, Nested, Inner, We
 
 (* the result and the series agree in their Taylor coefficients through Y^OneFoldHypCheckTerms, order by order.  The
    Taylor polynomial of every word, the truncated series and its expansion in Eps through Hi are formed once per call
-   (they were formed again for every order, and LiTaylor once per Taylor coefficient, review of a6af3be); every order is
+   (they were formed again for every order, and LiTaylor once per Taylor coefficient); every order is
    still compared exactly *)
 TaylorCheck[Result_, Norm_, GammaList_, X_, Eps_, Lo_, Hi_] := Module[{NMax = OneFoldHypCheckTerms, Y, Good = True, Words,
     Powers, WordRules, Terms, Expanded},
@@ -307,8 +307,8 @@ TaylorCheck[Result_, Norm_, GammaList_, X_, Eps_, Lo_, Hi_] := Module[{NMax = On
 
 
 (* the G functions of -X with the letters 0 and 1 are single-valued for -X < 1 only: for X <= -1 the letter 1 lies on the
-   integration path, and the value of the principal power X^z needs the prescription -X - I 0 there (review of e4f55bd,
-   the branch of a negative base).  Such an integral is left to MBCH2MPL, which continues negative bases.  -X < 1 is
+   integration path, and the value of the principal power X^z needs the prescription -X - I 0 there (the
+   branch of a negative base).  Such an integral is left to MBCH2MPL, which continues negative bases.  -X < 1 is
    proved on the domain OneFoldHypDomain *)
 ArgumentBelowOneQ[Y_] := Module[{Vars, Domain},
   If[! FreeQ[Y, Complex | DirectedInfinity | Indeterminate], Return[False]];
@@ -327,12 +327,12 @@ ArgumentBelowOneQ[Y_] := Module[{Vars, Domain},
    which is the value for every X > -1 (the integral continues the series to X >= 1).  Its eps expansion has the
    constants Pi, Log[2], EulerGamma and zeta values of the Gamma functions at half-integers.  The class above refused a
    half-integer offset, and the general summation of SymbolicSum took more than 90 s for
-   Gamma[-z] Gamma[1/2 + ep + z] x^z/Gamma[1/2 + ep] = (1 + x)^(-1/2 - ep) (review of f57501b).  Any other offset, such
+   Gamma[-z] Gamma[1/2 + ep + z] x^z/Gamma[1/2 + ep] = (1 + x)^(-1/2 - ep).  Any other offset, such
    as a0 = 1/3 or 1/100, is taken only when the prefactor is normalized, that is, cancels Gamma(a) so that no Gamma
    function of an argument other than an integer or a half-integer is left: the expansion of Gamma(1/3 + eps) has
    PolyGamma[1, 1/3], which the output refuses.  The general summation of
    Gamma[-z] Gamma[1/100 + ep + z] x^z/Gamma[1/100 + ep] = (1 + x)^(-1/100 - ep) did not end in 35 s, nor that of
-   Gamma[-z] Gamma[3/2 + 100 ep + z] = Gamma(3/2 + 100 ep) 2^(-3/2 - 100 ep), without a power (review of 872a50e) *)
+   Gamma[-z] Gamma[3/2 + 100 ep + z] = Gamma(3/2 + 100 ep) 2^(-3/2 - 100 ep), without a power *)
 HalfIntegerGammasQ[Expr_, Eps_Symbol] := Module[{Reduced, Args},
   (* the ratios of Gamma functions whose arguments differ by integers, Gamma[1/3 + eps]/Gamma[4/3 + eps], are reduced *)
   Reduced = FunctionExpand[Expr];
