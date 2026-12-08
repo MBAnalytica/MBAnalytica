@@ -2,7 +2,7 @@
 
 `MBAnalytica` is a Mathematica package for the analytic evaluation of Mellin–Barnes (MB) integrals in terms of multiple polylogarithms, as Laurent expansions in a small parameter ε.
 
-More details can be found in T. Ahmed, S. Banik, S. M. Hasan and A. Rapakoulias, *MBAnalytica: Analytic Evaluation of Mellin–Barnes Integrals* (2026).
+More details can be found in [arXiv:2612.10555](https://arxiv.org/abs/2612.10555).
 
 ## Dependencies
 
