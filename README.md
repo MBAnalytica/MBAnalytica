@@ -20,7 +20,7 @@ The following dependencies are automatically downloaded during installation as t
   M. Czakon, [arXiv:hep-ph/0511200](https://arxiv.org/abs/hep-ph/0511200); A. V. Smirnov and V. A. Smirnov, [arXiv:0901.0386](https://arxiv.org/abs/0901.0386); D. A. Kosower
 
 - [MBConicHulls.wl](https://github.com/SumitBanikGit/MBConicHulls)  
-  B. Ananthanarayn, S. Banik, S. Friot and S. Ghosh, [arXiv:2012.15108](https://arxiv.org/abs/2012.15108)
+  B. Ananthanarayan, S. Banik, S. Friot and S. Ghosh, [arXiv:2012.15108](https://arxiv.org/abs/2012.15108)
 
 - [PolyLogTools](https://gitlab.com/pltteam/plt)  
   C. Duhr and F. Dulat, [arXiv:1904.07279](https://arxiv.org/abs/1904.07279)
