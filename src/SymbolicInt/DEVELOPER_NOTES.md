@@ -27,8 +27,8 @@ order of every integral, with the regression times); `regression_test.pdf` — t
   reimplementation of E. Panzer's HyperInt (arXiv:1403.3385).
 - Vendored packages: PolyLogTools (C. Duhr, F. Dulat), HPL (D. Maitre), HypExp (T. Huber, D. Maitre), the
   Henn–Smirnov–Smirnov sixth-root tables; `MB.m` (M. Czakon) and `MBresolve.m` (A. V. Smirnov, V. A. Smirnov).  See
-  `THIRD_PARTY_NOTICES.md`.  (HarmonicSums was removed on 2026-09-08: no rung uses it, and the sealed core's optional
-  HarmonicSums closer, which never served a value on the benchmark corpus, is disabled by the loader.)
+  `THIRD_PARTY_NOTICES.md`.  (HarmonicSums is not used by these methods: no rung uses it, and the sealed core's
+  optional HarmonicSums closer, which never served a value on the benchmark corpus, is disabled by the loader.)
 
 ## Prerequisites
 
