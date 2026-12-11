@@ -504,57 +504,10 @@ mbeNextPolygammaIntegralVar[] :=
 $mbeHSLoaded = False;
 $mbeHSRoot = None;
 
-(* Resolve HarmonicSums from the package tree first.  This makes the release
-   folder self-contained while retaining a development-tree and ordinary
-   $Path fallback.  Never depend on the former author's home directory. *)
-mbeHSCandidateFiles[] := Module[{pkgDir, pltRoot, found},
-  pkgDir = Quiet@Check[
-    If[StringQ[$mbtPackageFile] && $mbtPackageFile =!= "",
-      DirectoryName[ExpandFileName[$mbtPackageFile]], Directory[]],
-    Directory[]];
-  pltRoot = Quiet@Check[
-    If[StringQ[$mbtPolyLogToolsFile] && $mbtPolyLogToolsFile =!= "",
-      DirectoryName[ExpandFileName[$mbtPolyLogToolsFile], 3], ""], ""];
-  found = Quiet@Check[FindFile["HarmonicSums`"], $Failed];
-  DeleteDuplicates@Select[{
-    FileNameJoin[{pkgDir, "vendor", "HarmonicSums", "HarmonicSums.m"}],
-    FileNameJoin[{pkgDir, "HarmonicSums", "HarmonicSums.m"}],
-    FileNameJoin[{$UserBaseDirectory, "Applications", "HarmonicSums",
-      "HarmonicSums.m"}],
-    If[pltRoot === "", $Failed,
-      FileNameJoin[{pltRoot, "risc", "HarmonicSums", "HarmonicSums.m"}]],
-    found}, StringQ]];
-
-(* the release never loads HarmonicSums into the engine, in any kernel: its optional one-fold fast path in
-   mbtCachedMBSymbolicInt and the closers that need its tables are off, and every piece goes through the rungs, IntVol and
-   IntVolFLINT.  load_standard.m switched it off in the main kernel only.  The piece workers load this file directly, and
-   configure_runtime.m puts the RISC folder on their $Path, so the workers of a full installation loaded HarmonicSums and
-   its fast path served wrong values: ExpandInt gave 0 for Gamma[-z] Gamma[1 + z]/(1 + z) = Log[2], dropped the eps^0 of
-   Gamma[-z] Gamma[1 + z] Gamma[1 + eps + z]/Gamma[2 + z] and the eps^1 of a second Barnes lemma, while the same calls
-   without the RISC packages were exact.  The former loader is kept below, unused, for development *)
+(* the engine does not load HarmonicSums, in any kernel: the optional one-fold fast path of mbtCachedMBSymbolicInt and
+   the closers that use HarmonicSums are off, and every piece goes through the rungs, IntVol and IntVolFLINT.  That fast
+   path, code of this engine, was not exact for every integral, e.g. it gave 0 for Gamma[-z] Gamma[1 + z]/(1 + z) = Log[2] *)
 mbeLoadHarmonicSums[] := $Failed;
-mbeLoadHarmonicSumsDevelop[] := If[!TrueQ[$mbeHSLoaded],
-  Module[{candidates, packageFile, loadResult, ok},
-    candidates = mbeHSCandidateFiles[];
-    packageFile = SelectFirst[candidates, FileExistsQ,
-      Missing["NotFound"]];
-    (* Loading may emit harmless shadowing/protected-symbol messages.  Only an
-       abort or the absence of the required public definitions is fatal. *)
-    loadResult = If[
-      MemberQ[$Packages, "HarmonicSums`"] &&
-       NameQ["HarmonicSums`ReduceConstants"],
-      Null,
-      CheckAbort[Quiet@If[MissingQ[packageFile],
-        Needs["HarmonicSums`"], Get[packageFile]], $Aborted]];
-    ok = loadResult =!= $Aborted &&
-      MemberQ[$Packages, "HarmonicSums`"] &&
-      NameQ["HarmonicSums`ReduceConstants"];
-    If[ok,
-      $mbeHSLoaded = True;
-      If[StringQ[packageFile] && FileExistsQ[packageFile],
-        $mbeHSRoot = DirectoryName[packageFile]],
-      $mbeHSLoaded = $Failed];
-    $mbeHSLoaded]];
 
 (* ============================================================
    Round 20 (2026-06-09): PARALLEL DoAllBarnes infrastructure.
