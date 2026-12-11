@@ -316,6 +316,12 @@ LoadSymbolicSum[] := Module[{SymbolicSumFile, Folder},
       SymbolicSumContextPath = $ContextPath];
     LoadOneFoldHyp[];
     SymbolicSumLoaded = DownValues[MBAnalytica`SymbolicSum`MBCH2MPL] =!= {}];
+  (* the banners of HarmonicSums, Sigma and EvaluateMultiSums, with the copyright notices of RISC, which MBSymbolicSum
+     kept while it loaded these packages quietly: printed once per session *)
+  If[SymbolicSumLoaded && ! TrueQ[RISCBannersShown],
+    RISCBannersShown = True;
+    Scan[(First[#] @@ Replace[Last[#], BoxData[S_String] :> S, {1}]) &,
+      Replace[MBAnalytica`SymbolicSum`Private`RISCBanners, Except[_List] -> {}]]];
   Return[SymbolicSumLoaded]];
 
 
