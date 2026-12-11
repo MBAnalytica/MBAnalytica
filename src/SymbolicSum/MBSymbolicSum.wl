@@ -29,7 +29,9 @@ If[$KernelCount === 0 && $KernelID === 0,
    Quiet[LaunchKernels[If[IntegerQ[$KernelLaunch], Max[1, $KernelLaunch], Min[4, $ProcessorCount]]]]];
 
 (* hide the front end and silence printing so the encoded packages load quietly; printing comes back however the loads
-   end (a load stopped by a time limit left Print silenced for the rest of the session).  HarmonicSums,
+   end (a load stopped by a time limit left Print silenced for the rest of the session).  What HarmonicSums, Sigma and
+   EvaluateMultiSums print as they load, their banners with the copyright notices of RISC, is kept in RISCBanners, and
+   MBEvaluate prints it once the method has loaded (LoadSymbolicSum).  HarmonicSums,
    Sigma and EvaluateMultiSums are read every time, with their contexts off the context path, and the path is then the
    one they leave.  A second read of HarmonicSums or Sigma aborts while their contexts are on the path ("the package is
    already loaded"); off it each loads over itself and leaves the path of a fresh kernel, whatever the caller loaded
@@ -38,8 +40,12 @@ If[$KernelCount === 0 && $KernelID === 0,
    SinfToL, ... became symbols of its own, and EvaluateMultiSums, which found no Sigma on the path, aborted the load.  A
    CheckAbort used to swallow the aborts of a second read; it swallowed the caller's aborts too, after which the file went
    on with half-loaded packages *)
+MBAnalytica`SymbolicSum`Private`RISCBanners = {};
 Unprotect[Print, CellPrint, NotebookWrite, NotebookPrint];
-Print[___] := Null; CellPrint[___] := Null;
+Print[x___] := (If[TrueQ[MBAnalytica`SymbolicSum`Private`KeepBanners],
+    AppendTo[MBAnalytica`SymbolicSum`Private`RISCBanners, {Print, {x}}]]; Null);
+CellPrint[x___] := (If[TrueQ[MBAnalytica`SymbolicSum`Private`KeepBanners],
+    AppendTo[MBAnalytica`SymbolicSum`Private`RISCBanners, {CellPrint, {x}}]]; Null);
 NotebookWrite[___] := Null; NotebookPrint[___] := Null;
 WithCleanup[
  Block[{$Notebooks = False, $FrontEnd = Null, $Output = {}, $Messages = {}},
@@ -47,7 +53,8 @@ WithCleanup[
   If[Names["BarnesRoutines`*"]==={}, Quiet[Get["barnesroutines.m"]]];
   If[Names["MBConicHulls`*"]==={},   Quiet[Get["MBConicHulls`"]]];
   $ContextPath = Block[{$ContextPath = Select[$ContextPath,
-       ! StringStartsQ[#, "HarmonicSums`" | "Sigma`" | "EvaluateMultiSums`" | "RISC`"] &]},
+       ! StringStartsQ[#, "HarmonicSums`" | "Sigma`" | "EvaluateMultiSums`" | "RISC`"] &],
+      MBAnalytica`SymbolicSum`Private`KeepBanners = True},
     Quiet[Get["HarmonicSums`"]];
     Quiet[Get["Sigma`"]];
     Quiet[Get["EvaluateMultiSums`"]];
