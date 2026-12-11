@@ -948,10 +948,10 @@ If[MethodQ["ExpandInt"] || MethodQ["Subtraction"],
       NumericQ[Num0[V0]] && NumericQ[Num0[V1]] && Abs[Num0[V0] - Num0[V1]] < 10^-12 && Abs[Num0[V1] - 22.862253212445644] < 10^-9]]]];
 
 (* tests added 2026-11-25 *)
-(* V1. the piece workers never load HarmonicSums: configure_runtime.m puts the RISC folder on their $Path, and the core's
-   optional HarmonicSums fast path, switched off in the main kernel only, served wrong values in the workers of an
-   installation with the summation packages: Gamma[-z] Gamma[1 + z]/(1 + z) came out as 0 instead of Log[2], and the eps^0
-   of the Gamma ratio below was dropped *)
+(* V1. the piece workers never load HarmonicSums: configure_runtime.m puts the RISC folder on their $Path, and the
+   engine's own optional one-fold fast path, which used HarmonicSums and was switched off in the main kernel only, was
+   not exact in the workers of an installation with the summation packages: Gamma[-z] Gamma[1 + z]/(1 + z) came out
+   as 0 instead of Log[2], and the eps^0 of the Gamma ratio below was dropped *)
 If[MethodQ["ExpandInt"],
   Check1["ExpandInt: a rational factor, with the summation packages on the path of the workers",
     MBEvaluate[Gamma[-z] Gamma[1 + z]/(1 + z), {ep, 0}, Method -> "ExpandInt"] === Log[2]];
