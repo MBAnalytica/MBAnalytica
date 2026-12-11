@@ -96,7 +96,7 @@ Module[{here, configure, polyLogTools, mathCandidates, mathExecutable, hplPlain,
   Quiet@CreateDirectory[MBAnalytica`SymbolicInt`Private`$mbtDoABCacheDir, CreateIntermediateDirectories -> True];
   Quiet@CreateDirectory[MBAnalytica`SymbolicInt`Private`$mbtMBSymbolicIntDiskCacheDir, CreateIntermediateDirectories -> True];
 
-  (* HarmonicSums is not shipped (2026-09-08): no rung uses it, and the sealed core's optional HarmonicSums closer
+  (* HarmonicSums is not used by these methods: no rung uses it, and the sealed core's optional HarmonicSums closer
      (a one-fold fast path that never served a value on the benchmark corpus) is disabled here, so every piece goes
      through the rungs, IntVol and IntVolFLINT *)
   MBAnalytica`SymbolicInt`Private`mbeLoadHarmonicSums[] := $Failed;
